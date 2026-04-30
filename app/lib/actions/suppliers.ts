@@ -28,6 +28,7 @@ export async function addSupplier(formData: FormData) {
       name,
       phone,
       category,
+      openingBalance: initialBalance,
       currentBalance: initialBalance,
     });
 
@@ -46,14 +47,11 @@ export async function updateSupplier(id: string, formData: FormData) {
   const name = formData.get('name') as string;
   const phone = formData.get('phone') as string;
   const category = formData.get('category') as string;
-  const currentBalance = parseFloat(formData.get('currentBalance') as string || '0');
-
   try {
     const updateData = {
       name,
       phone,
       category,
-      currentBalance,
     };
 
     const updated = await Supplier.findByIdAndUpdate(

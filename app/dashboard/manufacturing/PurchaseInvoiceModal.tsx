@@ -40,8 +40,8 @@ export default function PurchaseInvoiceModal({ isOpen, onClose, onSuccess }: Pur
   const [isDataLoading, setIsDataLoading] = useState(true)
 
   // Total Calculation
-  const totalAmount = items.reduce((sum, item) => sum + (item.qty * item.price), 0)
-  const remainingBalance = totalAmount - amountPaid
+  const totalAmount = items.reduce((sum, item) => sum + ((Number(item.qty) || 0) * (Number(item.price) || 0)), 0)
+  const remainingBalance = totalAmount - (Number(amountPaid) || 0)
 
   useEffect(() => {
     if (isOpen) {
@@ -175,7 +175,7 @@ export default function PurchaseInvoiceModal({ isOpen, onClose, onSuccess }: Pur
                   >
                     <option value="">اختر المورد...</option>
                     {suppliers.map(s => (
-                      <option key={s._id} value={s._id}>{s.name} ({s.category === 'Raw' ? 'خامات' : 'بضائع'})</option>
+                      <option key={s._id} value={s._id}>{s.name} ({s.category?.name?.includes('خامات') ? 'خامات' : 'بضائع'})</option>
                     ))}
                   </select>
                 </div>
@@ -245,7 +245,7 @@ export default function PurchaseInvoiceModal({ isOpen, onClose, onSuccess }: Pur
                           type="number"
                           required
                           step="0.01"
-                          value={item.qty || ''}
+                          value={Number.isNaN(item.qty) ? '' : item.qty}
                           onChange={(e) => updateItem(idx, 'qty', parseFloat(e.target.value))}
                           placeholder="0.00"
                           className="w-full bg-gray-50 border border-gray-100 rounded-xl py-3 px-4 outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition-all font-black text-sm text-center"
@@ -257,7 +257,7 @@ export default function PurchaseInvoiceModal({ isOpen, onClose, onSuccess }: Pur
                           type="number"
                           required
                           step="0.01"
-                          value={item.price || ''}
+                          value={Number.isNaN(item.price) ? '' : item.price}
                           onChange={(e) => updateItem(idx, 'price', parseFloat(e.target.value))}
                           placeholder="0.00"
                           className="w-full bg-gray-50 border border-gray-100 rounded-xl py-3 px-4 outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition-all font-black text-sm text-center"
@@ -293,7 +293,7 @@ export default function PurchaseInvoiceModal({ isOpen, onClose, onSuccess }: Pur
                         type="number"
                         required
                         step="0.01"
-                        value={amountPaid}
+                        value={Number.isNaN(amountPaid) ? '' : amountPaid}
                         onChange={(e) => setAmountPaid(parseFloat(e.target.value) || 0)}
                         className="w-full bg-black/40 border border-white/10 rounded-2xl py-4 px-6 outline-none focus:ring-2 focus:ring-[#D4AF37]/40 focus:border-[#D4AF37] transition-all font-black text-xl text-center"
                       />

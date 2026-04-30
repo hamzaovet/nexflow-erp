@@ -28,6 +28,8 @@ export default function FormulaModal({ isOpen, onClose, product, onSuccess }: Fo
   const [ingredients, setIngredients] = useState<{ materialId: string; qtyPerUnit: number }[]>([])
   const [isPending, startTransition] = useTransition()
   const [isDataLoading, setIsDataLoading] = useState(true)
+  const [overheadPct, setOverheadPct] = useState(0)
+  const [pkgCost, setPkgCost] = useState(0)
 
   // Debug industrial variables received from parent
   useEffect(() => {
@@ -45,14 +47,18 @@ export default function FormulaModal({ isOpen, onClose, product, onSuccess }: Fo
         setMaterials(mData)
         
         // Initialize with product formula if it exists
-        if (product?.formula?.length > 0) {
-          setIngredients(product.formula.map((f: any) => ({
+        if (product?.manufacturingRecipe?.length > 0) {
+          setIngredients(product.manufacturingRecipe.map((f: any) => ({
             materialId: f.materialId?._id || f.materialId,
-            qtyPerUnit: f.qtyPerUnit
+            qtyPerUnit: f.quantity || f.qtyPerUnit
           })))
         } else {
           setIngredients([{ materialId: '', qtyPerUnit: 0 }])
         }
+        
+        setOverheadPct(product?.costs?.overheadPercentage || 0)
+        setPkgCost(product?.costs?.packagingCost || 0)
+        
         setIsDataLoading(false)
       }
       fetchData()
@@ -75,7 +81,7 @@ export default function FormulaModal({ isOpen, onClose, product, onSuccess }: Fo
     }
 
     startTransition(async () => {
-      const result = await updateProductFormula(product._id, ingredients)
+      const result = await updateProductFormula(product._id, ingredients, overheadPct)
       if (result.success) {
         onSuccess()
         onClose()
@@ -90,9 +96,6 @@ export default function FormulaModal({ isOpen, onClose, product, onSuccess }: Fo
     return sum + (ing.qtyPerUnit * (mat?.avgCost || 0))
   }, 0)
 
-  // Industrial Costing Vars (Defensive)
-  const pkgCost = product?.costs?.packagingCost || 0;
-  const overheadPct = product?.costs?.overheadPercentage || 0;
   const finalIndustrialCost = (totalCost + pkgCost) * (1 + overheadPct / 100);
 
   if (!isOpen || !product) return null
@@ -140,64 +143,125 @@ export default function FormulaModal({ isOpen, onClose, product, onSuccess }: Fo
               <div className="px-2 pb-2">
                  <h4 className="text-sm font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
                     <Beaker size={16} className="text-[#D4AF37]" />
-                    المكونات المطلوبة (لكل وحدة منتج)
+                    المكونات المطلوبة (لكل وحدة منتج واحدة)
                  </h4>
               </div>
 
               <div className="space-y-4">
-                {ingredients.map((ing, idx) => (
-                  <motion.div 
-                    key={idx}
-                    layout
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    className="grid grid-cols-12 gap-4 items-end bg-gray-50/50 p-4 rounded-2xl border border-gray-100 group"
-                  >
-                    <div className="col-span-12 md:col-span-7 space-y-2">
-                      <label className="text-[10px] font-black text-gray-400 pr-2 uppercase">الخامة</label>
-                      <select 
-                        required
-                        value={ing.materialId}
-                        onChange={(e) => updateIngredient(idx, 'materialId', e.target.value)}
-                        className="w-full bg-white border border-gray-100 rounded-xl py-3 px-4 outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition-all font-bold text-sm appearance-none"
-                      >
-                        <option value="">اختر الخامة...</option>
-                        {materials.map(m => (
-                          <option key={m._id} value={m._id}>{m.name} ({m.code})</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="col-span-10 md:col-span-4 space-y-2">
-                      <label className="text-[10px] font-black text-gray-400 pr-2 uppercase">الكمية لكل وحدة</label>
-                      <div className="relative">
-                        <input 
-                          type="number"
-                          step="0.001"
-                          required
-                          value={ing.qtyPerUnit ?? ''}
-                          onChange={(e) => {
-                            const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
-                            updateIngredient(idx, 'qtyPerUnit', isNaN(val) ? 0 : val);
-                          }}
-                          placeholder="0.00"
-                          className="w-full bg-white border border-gray-100 rounded-xl py-3 px-4 outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition-all font-black text-sm pr-12"
-                        />
-                        <Scale size={14} className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-300" />
+                {ingredients.map((ing, idx) => {
+                  // Resolve selected material for live unit/stock display
+                  const selectedMat = materials.find(m => m._id === ing.materialId)
+                  const unitLabel = selectedMat?.unit || '—'
+                  const stockAvail = selectedMat?.stockQty ?? null
+                  const costPerUnit = selectedMat?.avgCost || 0
+                  const rowCost = (ing.qtyPerUnit || 0) * costPerUnit
+
+                  return (
+                    <motion.div
+                      key={idx}
+                      layout
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      className="bg-gray-50/50 p-4 rounded-2xl border border-gray-100 group space-y-3"
+                    >
+                      {/* Row 1: Material select */}
+                      <div className="grid grid-cols-12 gap-4 items-end">
+                        <div className="col-span-11 space-y-1">
+                          <label className="text-[10px] font-black text-gray-400 pr-2 uppercase">الخامة</label>
+                          <select
+                            required
+                            value={ing.materialId}
+                            onChange={(e) => updateIngredient(idx, 'materialId', e.target.value)}
+                            className="w-full bg-white border border-gray-100 rounded-xl py-3 px-4 outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition-all font-bold text-sm appearance-none"
+                          >
+                            <option value="">اختر الخامة...</option>
+                            {materials.map(m => (
+                              <option key={m._id} value={m._id}>
+                                {m.name} ({m.code}) — وحدة: {m.unit} | متوفر: {m.stockQty}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="col-span-1 pb-1">
+                          <button
+                            type="button"
+                            onClick={() => removeIngredient(idx)}
+                            disabled={ingredients.length === 1}
+                            className="h-10 w-10 flex items-center justify-center text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all disabled:opacity-0"
+                          >
+                            <Trash2 size={18} />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                    <div className="col-span-2 md:col-span-1 pb-1">
-                      <button 
-                        type="button"
-                        onClick={() => removeIngredient(idx)}
-                        disabled={ingredients.length === 1}
-                        className="h-10 w-10 flex items-center justify-center text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all disabled:opacity-0"
-                      >
-                        <Trash2 size={18} />
-                      </button>
-                    </div>
-                  </motion.div>
-                ))}
+
+                      {/* Row 2: Qty + unit badge + stock indicator */}
+                      <div className="grid grid-cols-2 gap-4">
+                        {/* Qty per unit */}
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-black text-gray-400 pr-2 uppercase">
+                            الكمية لكل قطعة منتج
+                          </label>
+                          <div className="relative flex items-center">
+                            <input
+                              type="number"
+                              step="0.001"
+                              min="0.001"
+                              required
+                              value={ing.qtyPerUnit ?? ''}
+                              onChange={(e) => {
+                                const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
+                                updateIngredient(idx, 'qtyPerUnit', isNaN(val) ? 0 : val);
+                              }}
+                              placeholder="0.000"
+                              className="w-full bg-white border border-gray-100 rounded-xl py-3 pl-4 pr-4 outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition-all font-black text-sm text-center"
+                            />
+                            {/* Unit badge */}
+                            {selectedMat && (
+                              <div className="absolute left-2 top-1/2 -translate-y-1/2 bg-[#D4AF37] text-white text-[9px] font-black px-2 py-0.5 rounded-lg whitespace-nowrap pointer-events-none">
+                                {unitLabel}
+                              </div>
+                            )}
+                          </div>
+                          {/* Human readable hint */}
+                          {selectedMat && ing.qtyPerUnit > 0 && (
+                            <p className="text-[9px] text-gray-500 font-bold pr-1 italic">
+                              = {ing.qtyPerUnit} {unitLabel} لكل قطعة
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Stock availability */}
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-black text-gray-400 pr-2 uppercase">
+                            متوفر في المخزن
+                          </label>
+                          {selectedMat ? (
+                            <div className={`flex items-center justify-between px-4 py-3 rounded-xl border text-sm font-black
+                              ${stockAvail !== null && stockAvail > 0
+                                ? 'bg-emerald-50 border-emerald-100 text-emerald-700'
+                                : 'bg-red-50 border-red-100 text-red-600'
+                              }`}>
+                              <span>{stockAvail ?? 0}</span>
+                              <span className="text-[10px] font-bold opacity-70">{unitLabel}</span>
+                            </div>
+                          ) : (
+                            <div className="px-4 py-3 rounded-xl border border-dashed border-gray-100 text-gray-300 text-xs font-bold text-center">
+                              اختر خامة أولاً
+                            </div>
+                          )}
+                          {/* Row cost */}
+                          {selectedMat && ing.qtyPerUnit > 0 && (
+                            <p className="text-[9px] text-[#D4AF37] font-black pr-1">
+                              تكلفة: {rowCost.toFixed(3)} ج.م / قطعة
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </motion.div>
+                  )
+                })}
               </div>
+
 
               <button 
                 type="button"
@@ -234,11 +298,24 @@ export default function FormulaModal({ isOpen, onClose, product, onSuccess }: Fo
                     </div>
                     <div className="flex items-center gap-1 border-r border-gray-200 pr-4">
                       <span className="text-gray-300">تعبئة:</span>
-                      <span className="text-gray-600">{pkgCost}</span>
+                      <input 
+                         type="number" 
+                         value={pkgCost} 
+                         disabled
+                         className="w-12 bg-transparent border-none p-0 text-gray-600 text-[10px] font-bold outline-none"
+                      />
                     </div>
                     <div className="flex items-center gap-1 border-r border-gray-200 pr-4">
                       <span className="text-gray-300">تشغيل:</span>
-                      <span className="text-gray-600">%{overheadPct}</span>
+                      <div className="flex items-center">
+                        <span>%</span>
+                        <input 
+                           type="number" 
+                           value={overheadPct} 
+                           onChange={e => setOverheadPct(parseFloat(e.target.value || '0'))}
+                           className="w-12 bg-white border border-gray-200 rounded px-1 text-gray-600 text-[10px] font-bold outline-none focus:border-[#D4AF37]"
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>

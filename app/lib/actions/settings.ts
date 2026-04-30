@@ -11,7 +11,7 @@ export async function getCompanySettings() {
     if (!settings) {
       // Return a default/placeholder if none exists yet
       return {
-        companyName: "NexFlow Client",
+        companyName: "مجموعة الفخامة للأثاث",
         companyLogoUrl: "",
         taxNumber: "",
         commercialRegister: "",
@@ -34,6 +34,7 @@ export async function getCompanySettings() {
 export async function updateCompanySettings(formData: FormData) {
   await connectToDatabase();
   const companyName = formData.get('companyName') as string;
+  const companyDescription = formData.get('companyDescription') as string;
   const companyLogoUrl = formData.get('companyLogoUrl') as string;
   const taxNumber = formData.get('taxNumber') as string;
   const commercialRegister = formData.get('commercialRegister') as string;
@@ -53,6 +54,7 @@ export async function updateCompanySettings(formData: FormData) {
 
   const updateData = {
     companyName,
+    companyDescription,
     companyLogoUrl,
     taxNumber,
     commercialRegister,
@@ -70,7 +72,7 @@ export async function updateCompanySettings(formData: FormData) {
       { upsert: true, returnDocument: 'after', runValidators: true }
     );
     
-    console.log("✅ [NexFlow-Settings] Company data persisted to MongoDB:", updated?._id);
+    console.log("✅ [ORCA FLOW-Settings] Company data persisted to MongoDB:", updated?._id);
     
     revalidatePath('/dashboard');
     revalidatePath('/dashboard/settings/company');

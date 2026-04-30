@@ -1,32 +1,46 @@
 'use server'
+// VERSION: 1.0.1 - EMERGENCY RECOVERY
 import mongoose from 'mongoose';
 import Category from '@/models/Category'; // TOP-LEVEL FORCE REGISTRATION
-import RawMaterial from '@/models/RawMaterial'; // TOP-LEVEL FORCE REGISTRATION
 import connectToDatabase from '@/lib/mongodb';
 import Product from '@/models/Product';
 import { updateProductProductionCost } from './production';
 import { revalidatePath } from 'next/cache';
 import { checkLicenseStatus } from './license';
 
+export async function getStorefrontProducts() {
+  await connectToDatabase();
+  try {
+    const products = await Product.find({ isSellable: true })
+      .populate('category', 'name type')
+      .populate('manufacturingRecipe.materialId', 'name')
+      .sort({ name: 1 })
+      .lean();
+    return JSON.parse(JSON.stringify(products));
+  } catch (error) {
+    console.error("❌ Error fetching storefront products:", error);
+    return [];
+  }
+}
+
 export async function getProducts() {
   await connectToDatabase();
   
   const { isLicensed, trialExpired } = await checkLicenseStatus();
   if (trialExpired) {
-    console.error("🛡️ [NexFlow-License] API Blocked: Trial Expired.");
+    console.error("🛡️ [ORCA FLOW-License] API Blocked: Trial Expired.");
     return [];
   }
 
   // FORCE-USE TO PREVENT TREE SHAKING REGISTRATION BUG
   const _forceCategory = Category.modelName; 
-  const _forceRawMaterial = RawMaterial.modelName;
   
-  console.log("🛠️ [NextFlow-Registry] Mounted Models:", mongoose.modelNames());
+  console.log("🛠️ [ORCA FLOW-Registry] Mounted Models:", mongoose.modelNames());
   
   try {
     const products = await Product.find({})
-      .populate('category', 'name')
-      .populate('formula.materialId', 'name')
+      .populate('category', 'name type')
+      .populate('manufacturingRecipe.materialId', 'name')
       .sort({ name: 1 })
       .lean();
     return JSON.parse(JSON.stringify(products));
@@ -59,12 +73,25 @@ export async function addProduct(formData: FormData) {
   
   const name = formData.get('name') as string;
   const sku = formData.get('sku') as string;
-  const category = formData.get('category') as string; // ObjectId
+  const category = formData.get('category') as string;
   const productType = (formData.get('productType') as string) || 'manufactured';
+  const origin = (formData.get('origin') as string) || 'مُصنع';
   const purchaseCost = Number(formData.get('purchaseCost')) || 0;
   const imageUrl = (formData.get('imageUrl') as string) || "";
+  const mainImage = imageUrl; // Sync storefront image
+  const description = (formData.get('description') as string) || "";
   const packagingSize = Number(formData.get('packagingSize')) || 1;
-  const baseUnitName = formData.get('baseUnitName')?.toString() || 'Unit';
+  const baseUnitName = formData.get('baseUnitName')?.toString() || 'قطعة';
+  const unit = (formData.get('unit') as string) || 'قطعة'; // Default unit — furniture is always piece-based
+  const productLevel = (formData.get('productLevel') as string) || 'قطعة';
+  const isSellable = formData.get('isSellable') === 'true';
+
+  // Parse Storefront Components Repeater (JSON-encoded from client)
+  let components: any[] = [];
+  try {
+    const componentsRaw = formData.get('components') as string;
+    if (componentsRaw) components = JSON.parse(componentsRaw);
+  } catch { components = []; }
   
   console.log(`📥 Adding ${productType} Product: ${name} | SKU: ${sku}`);
 
@@ -75,6 +102,29 @@ export async function addProduct(formData: FormData) {
 
   const packagingCost = Number(formData.get('packagingCost')) || 0;
   const overheadPercentage = Number(formData.get('overheadPercentage')) || 0;
+  const openingStockQty = Number(formData.get('openingStockQty')) || 0;
+  const openingCost = Number(formData.get('openingCost')) || 0;
+  // Individual manufactured pieces → production inventory
+  // Sets / finished goods / traded → regular stock
+  const isManufacturedPiece = (formData.get('productType') === 'manufactured') && (formData.get('productLevel') === 'قطعة');
+  const stockQty = isManufacturedPiece ? 0 : openingStockQty;
+  const productionStockQty = isManufacturedPiece ? openingStockQty : 0;
+  
+  // Derive the schema `type` enum from UI inputs
+  let productTypeEnum: 'raw_material' | 'part' | 'kit' = 'part';
+  if (productLevel === 'طقم') {
+    productTypeEnum = 'kit';
+  } else if (productType === 'traded') {
+    productTypeEnum = 'part'; // Traded finished goods are sellable parts
+  } else {
+    productTypeEnum = 'part'; // manufactured قطعة
+  }
+
+  let manufacturingRecipe: any[] = [];
+  try {
+    const recipeRaw = formData.get('manufacturingRecipe') as string;
+    if (recipeRaw) manufacturingRecipe = JSON.parse(recipeRaw);
+  } catch { manufacturingRecipe = []; }
 
   try {
     const existing = await Product.findOne({ sku });
@@ -85,12 +135,24 @@ export async function addProduct(formData: FormData) {
       sku,
       category,
       productType,
+      origin,
+      unit,
       purchaseCost: productType === 'traded' ? purchaseCost : 0,
-      avgCost: productType === 'traded' ? purchaseCost : 0,
+      avgCost: openingCost || (productType === 'traded' ? purchaseCost : 0),
       imageUrl,
-      stockQty: 0,
+      mainImage,
+      description,
+      components,
+      manufacturingRecipe,
+      stockQty,
+      productionStockQty,
+      openingStockQty,
+      openingCost,
       packagingSize,
       baseUnitName,
+      productLevel,
+      type: productTypeEnum,
+      isSellable,
       prices: {
         wholesale,
         retail,
@@ -102,7 +164,7 @@ export async function addProduct(formData: FormData) {
         overheadPercentage: productType === 'manufactured' ? overheadPercentage : 0,
         manufacturing: 0
       },
-      formula: []
+      formula: [],
     });
 
     await newProduct.save();
@@ -110,8 +172,25 @@ export async function addProduct(formData: FormData) {
     if (productType === 'manufactured') {
       await updateProductProductionCost(newProduct._id.toString());
     }
+
+    if (openingStockQty > 0) {
+      const InventoryTicket = (await import('@/models/InventoryTicket')).default;
+      const ticketNumber = `STK-IN-${Date.now()}`;
+      await InventoryTicket.create({
+        ticketNumber,
+        ticketType: 'Inbound',
+        notes: 'رصيد بداية المدة',
+        items: [{
+          itemId: newProduct._id,
+          qtyMoved: openingStockQty,
+          costAtTime: openingCost || (productType === 'traded' ? purchaseCost : 0)
+        }],
+        status: 'executed'
+      });
+    }
     
     revalidatePath('/dashboard/products');
+    revalidatePath('/dashboard/inventory');
     revalidatePath('/');
     return { success: true };
   } catch (error: any) {
@@ -125,12 +204,24 @@ export async function updateProduct(id: string, formData: FormData) {
   
   const name = formData.get('name') as string;
   const sku = formData.get('sku') as string;
-  const category = formData.get('category') as string; // ObjectId
+  const category = formData.get('category') as string;
   const productType = (formData.get('productType') as string) || 'manufactured';
+  const origin = (formData.get('origin') as string) || 'مُصنع';
   const purchaseCost = Number(formData.get('purchaseCost')) || 0;
   const imageUrl = (formData.get('imageUrl') as string) || "";
+  const description = (formData.get('description') as string) || "";
   const packagingSize = Number(formData.get('packagingSize')) || 1;
-  const baseUnitName = formData.get('baseUnitName')?.toString() || 'Unit';
+  const baseUnitName = formData.get('baseUnitName')?.toString() || 'قطعة';
+  const unit = (formData.get('unit') as string) || 'قطعة';
+  const productLevel = (formData.get('productLevel') as string) || 'قطعة';
+  const isSellable = formData.get('isSellable') === 'true';
+
+  // Parse Storefront Components Repeater
+  let components: any[] = [];
+  try {
+    const componentsRaw = formData.get('components') as string;
+    if (componentsRaw) components = JSON.parse(componentsRaw);
+  } catch { components = []; }
   
   console.log(`📥 Updating ${productType} Product: ${sku} | Image: ${imageUrl}`);
 
@@ -141,6 +232,15 @@ export async function updateProduct(id: string, formData: FormData) {
 
   const packagingCost = Number(formData.get('packagingCost')) || 0;
   const overheadPercentage = Number(formData.get('overheadPercentage')) || 0;
+  
+  const openingStockQty = Number(formData.get('openingStockQty')) || 0;
+  const openingCost = Number(formData.get('openingCost')) || 0;
+
+  let manufacturingRecipe: any[] = [];
+  try {
+    const recipeRaw = formData.get('manufacturingRecipe') as string;
+    if (recipeRaw) manufacturingRecipe = JSON.parse(recipeRaw);
+  } catch { manufacturingRecipe = []; }
 
   try {
     const updateData: any = {
@@ -148,11 +248,23 @@ export async function updateProduct(id: string, formData: FormData) {
       sku,
       category,
       productType,
+      origin,
+      unit,
       imageUrl,
+      mainImage: imageUrl,
+      description,
+      components,
       packagingSize,
       baseUnitName,
+      productLevel,
+      isSellable,
+      openingStockQty,
+      openingCost,
+      // Derive type enum from productLevel
+      type: productLevel === 'طقم' ? 'kit' : 'part',
       'prices.wholesale': wholesale,
       'prices.retail': retail,
+      manufacturingRecipe
     };
 
     if (productType === 'manufactured') {
@@ -204,10 +316,37 @@ export async function deleteProduct(id: string) {
   }
 }
 
+export async function adjustStock(id: string, qty: number, mode: 'set' | 'add' | 'subtract') {
+  await connectToDatabase();
+  try {
+    let update: any;
+    if (mode === 'set') {
+      update = { $set: { stockQty: Math.max(0, qty) } };
+    } else if (mode === 'add') {
+      update = { $inc: { stockQty: Math.abs(qty) } };
+    } else {
+      update = { $inc: { stockQty: -Math.abs(qty) } };
+    }
+
+    const updated = await Product.findByIdAndUpdate(id, update, { new: true });
+    if (!updated) return { success: false, error: 'المنتج غير موجود' };
+    
+    // Prevent negative stock
+    if (updated.stockQty < 0) {
+      await Product.findByIdAndUpdate(id, { $set: { stockQty: 0 } });
+    }
+
+    revalidatePath('/dashboard/products');
+    return { success: true, newQty: Math.max(0, updated.stockQty) };
+  } catch (error: any) {
+    console.error('❌ Error adjusting stock:', error);
+    return { success: false, error: error.message };
+  }
+}
+
 export async function seedInitialProducts() {
   await connectToDatabase();
   const Category = (await import('@/models/Category')).default;
-  const RawMaterial = (await import('@/models/RawMaterial')).default;
   const WorkOrder = (await import('@/models/WorkOrder')).default;
   const SalesInvoice = (await import('@/models/SalesInvoice')).default;
   const PurchaseInvoice = (await import('@/models/PurchaseInvoice')).default;
@@ -215,16 +354,25 @@ export async function seedInitialProducts() {
   const Supplier = (await import('@/models/Supplier')).default;
   const TreasuryTransaction = (await import('@/models/TreasuryTransaction')).default;
   const Expense = (await import('@/models/Expense')).default;
-  const Payment = (await import('@/models/Payment')).default;
+  const PaymentReceipt = (await import('@/models/PaymentReceipt')).default;
+  const { CustomerPayment, SupplierPayment } = await import('@/models/Payment');
+  const InventoryTicket = (await import('@/models/InventoryTicket')).default;
+  const SpecialContract = (await import('@/models/SpecialContract')).default;
   const Transaction = (await import('@/models/Transaction')).default;
 
   try {
-    console.log("☢️ NUCLEAR PURGE INITIATED: Wiping all business data...");
+    console.log("☢️ NUCLEAR PURGE INITIATED: Wiping business data, but keeping sellable products...");
     
-    // Wipe everything to ensure no legacy remnants
-    await Product.deleteMany({});
-    await Category.deleteMany({});
-    await RawMaterial.deleteMany({});
+    // Reset balances for sellable products
+    await Product.updateMany(
+      { isSellable: true },
+      { $set: { stockQty: 0, openingStockQty: 0, openingCost: 0, avgCost: 0, purchaseCost: 0 } }
+    );
+
+    // Delete non-sellable products (raw materials, hidden parts, etc)
+    await Product.deleteMany({ isSellable: { $ne: true } });
+    
+    // Wipe all transactional data
     await WorkOrder.deleteMany({});
     await SalesInvoice.deleteMany({});
     await PurchaseInvoice.deleteMany({});
@@ -232,70 +380,126 @@ export async function seedInitialProducts() {
     await Supplier.deleteMany({});
     await TreasuryTransaction.deleteMany({});
     await Expense.deleteMany({});
-    await Payment.deleteMany({});
+    await PaymentReceipt.deleteMany({});
+    await CustomerPayment.deleteMany({});
+    await SupplierPayment.deleteMany({});
     await Transaction.deleteMany({});
+    await InventoryTicket.deleteMany({});
+    await SpecialContract.deleteMany({});
 
-    console.log("🌱 SEEDING GENERIC SAAS MODULES...");
+    console.log("🌱 SEEDING COMPLETE: Kept sellable products and wiped all balances and transactions.");
     
-    const finishedGoodsCat = await Category.create({ 
-      name: "المنتجات النهائية", 
-      description: "المخزون الجاهز للتوزيع والبيع.", 
-      type: "product" 
-    });
-    
-    const rawMaterialsCat = await Category.create({ 
-      name: "المواد الخام", 
-      description: "المكونات والمواد الأولية اللازمة لعمليات التصنيع.", 
-      type: "material" 
-    });
-    
-    const generalSuppliesCat = await Category.create({ 
-      name: "مستلزمات عامة", 
-      description: "الأصول التشغيلية والمستهلكات غير الإنتاجية.", 
-      type: "product" 
-    });
-    
-    const placeholderProducts = [
-      { name: "المنتج النموذجي A (SaaS Product)", category: finishedGoodsCat._id, price: 0, type: 'traded' },
-    ];
-
-    for (const p of placeholderProducts) {
-      await Product.create({
-        name: p.name,
-        category: p.category,
-        sku: "NX-001",
-        productType: p.type,
-        prices: { retail: 0, wholesale: 0, distributor: 0, representative: 0 },
-        stockQty: 0,
-        baseUnitName: "وحدة",
-        costs: { manufacturing: 0, purchase: 0, packagingCost: 0, overheadPercentage: 0 },
-        imageUrl: ""
-      });
-    }
-
-    // Insert the Material B into RawMaterial collection
-    await RawMaterial.create({
-      name: "المادة الخام النموذجية B (Base Material)",
-      category: rawMaterialsCat._id,
-      code: "NX-MAT-01",
-      unit: "كيلو",
-      stockQty: 0,
-      minLevel: 0,
-      avgCost: 0
-    });
-
     revalidatePath('/dashboard/products');
     revalidatePath('/dashboard/manufacturing');
     revalidatePath('/dashboard/treasury');
+    revalidatePath('/dashboard/inventory');
     revalidatePath('/dashboard/reports');
     revalidatePath('/');
     
     return { 
       success: true, 
-      message: "✅ تم الانتهاء من تطهير النظام بنجاح. تم مسح كافة البيانات السابقة وتحميل القوالب الافتراضية للشركة." 
+      message: "✅ تم الانتهاء من تصفير النظام. تم مسح كافة الحركات والأرصدة مع الاحتفاظ بمنتجات المتجر." 
     };
   } catch (error: any) {
     console.error("❌ Error during Nuclear Seed:", error);
     return { success: false, error: "An emergency occurred during data purge: " + error.message };
   }
 }
+
+/**
+ * Migration: fixes products where `category` is stored as a plain name-string
+ * instead of a proper ObjectId reference. Safe to call multiple times.
+ */
+export async function fixProductCategories() {
+  await connectToDatabase();
+  const CategoryModel = (await import('@/models/Category')).default;
+
+  try {
+    const allCategories = await CategoryModel.find({ type: { $ne: 'material' } }).lean() as any[];
+
+    if (allCategories.length === 0) {
+      return { success: false, fixed: 0, message: '⚠️ لا توجد تصنيفات في قاعدة البيانات. اضغط "تهيئة التصنيفات" أولاً.' };
+    }
+
+    // Build lookups
+    const categoryByName = new Map<string, any>();
+    for (const cat of allCategories) {
+      categoryByName.set(cat.name.trim().toLowerCase(), cat);
+    }
+    const validIds = new Set(allCategories.map((c: any) => c._id.toString()));
+
+    // Keyword → category name mapping for auto-assign
+    const keywordMap: [RegExp, string][] = [
+      [/سرير|نوم|مرتبة|bedroom/i,        'سراير'],
+      [/دولاب|خزانة|تسريحة/i,            'غرف نوم'],
+      [/سفرة|طعام|dining|مطبخ/i,         'غرف سفرة'],
+      [/صالون|معيشة|كنبة|انتريه|living/i, 'أثاث معيشة'],
+      [/مكتب|كرسي.*مكتب|office|اجتماع/i, 'أثاث مكتبي'],
+      [/أطفال|children|kids/i,            'غرف أطفال'],
+      [/ديكور|إكسسوار|decor/i,           'ديكور وإكسسوارات'],
+    ];
+
+    const findBestCategory = (productName: string): any | null => {
+      for (const [regex, catName] of keywordMap) {
+        if (regex.test(productName)) {
+          const cat = categoryByName.get(catName.toLowerCase());
+          if (cat) return cat;
+        }
+      }
+      // Fallback: first available product category
+      return allCategories[0] ?? null;
+    };
+
+    const allProducts = await Product.find({}).lean() as any[];
+    let fixed = 0;
+
+    for (const product of allProducts) {
+      const rawCat = product.category;
+      let needsFix = false;
+      let targetCatId: string | null = null;
+
+      if (!rawCat) {
+        // Case 1: null / undefined
+        needsFix = true;
+      } else if (typeof rawCat === 'string' && rawCat.length < 24) {
+        // Case 2: plain string name (e.g. "أثاث منزلي")
+        const found = categoryByName.get(rawCat.trim().toLowerCase());
+        if (found) {
+          targetCatId = found._id.toString();
+          needsFix = true;
+        }
+      } else {
+        // Case 3: ObjectId — check if the referenced Category still exists
+        const idStr = rawCat.toString();
+        if (!validIds.has(idStr)) {
+          needsFix = true; // Orphaned reference
+        }
+      }
+
+      if (needsFix) {
+        if (!targetCatId) {
+          const best = findBestCategory(product.name || '');
+          targetCatId = best?._id?.toString() ?? null;
+        }
+        if (targetCatId) {
+          await Product.findByIdAndUpdate(product._id, { category: targetCatId });
+          fixed++;
+        }
+      }
+    }
+
+    revalidatePath('/');
+    revalidatePath('/dashboard/products');
+    return {
+      success: true,
+      fixed,
+      message: fixed > 0
+        ? `✅ تم إصلاح ${fixed} منتج — تم ربطهم بالتصنيفات الصحيحة.`
+        : `✅ كل المنتجات مربوطة بتصنيفات صحيحة بالفعل.`
+    };
+  } catch (error: any) {
+    console.error("❌ Error fixing product categories:", error);
+    return { success: false, fixed: 0, error: error.message };
+  }
+}
+

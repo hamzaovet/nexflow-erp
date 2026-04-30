@@ -17,10 +17,13 @@ import {
 } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { getRawMaterials, getRawMaterialValue } from '@/app/lib/actions/purchases'
-import { getWorkOrders } from '@/app/lib/actions/production'
+import { getWorkOrders, getBatchSummary } from '@/app/lib/actions/production'
 import MaterialModal from './MaterialModal'
 import WorkOrderModal from './WorkOrderModal'
 import WorkOrderCompletionModal from './WorkOrderCompletionModal'
+import AssemblyOrderModal from './AssemblyOrderModal'
+import ProductModal from '../products/ProductModal'
+import toast from 'react-hot-toast'
 
 export default function ManufacturingPage() {
   const [rawMaterials, setRawMaterials] = useState<any[]>([])
@@ -30,14 +33,19 @@ export default function ManufacturingPage() {
   const [isLoadingMaterials, setIsLoadingMaterials] = useState(true)
   const [isLoadingOrders, setIsLoadingOrders] = useState(true)
   
-  const [activeTab, setActiveTab] = useState<'manufacturing' | 'inventory'>('manufacturing')
+  const [activeTab, setActiveTab] = useState<'manufacturing' | 'inventory' | 'batches'>('manufacturing')
   
   const [isMaterialModalOpen, setIsMaterialModalOpen] = useState(false)
   const [isWorkOrderModalOpen, setIsWorkOrderModalOpen] = useState(false)
   const [isCompletionModalOpen, setIsCompletionModalOpen] = useState(false)
   const [selectedOrder, setSelectedOrder] = useState<any>(null)
+  const [batches, setBatches] = useState<any[]>([])
   
   const [manufacturingTab, setManufacturingTab] = useState<'active' | 'completed'>('active')
+  
+  const [isAssemblyModalOpen, setIsAssemblyModalOpen] = useState(false)
+  const [isProductModalOpen, setIsProductModalOpen] = useState(false)
+  const [workOrderMode] = useState<'manufacturing'>('manufacturing')
   
   const [isPending, startTransition] = useTransition()
 
@@ -51,8 +59,9 @@ export default function ManufacturingPage() {
 
   const fetchOrders = async () => {
     setIsLoadingOrders(true)
-    const data = await getWorkOrders()
+    const [data, batchData] = await Promise.all([getWorkOrders(), getBatchSummary()])
     setWorkOrders(data)
+    setBatches(batchData)
     setIsLoadingOrders(false)
   }
 
@@ -85,10 +94,18 @@ export default function ManufacturingPage() {
           
           <button 
             onClick={() => setIsWorkOrderModalOpen(true)}
-            className={`flex items-center gap-2 bg-[#001F3F] text-white px-8 py-3 rounded-2xl font-black shadow-lg shadow-blue-900/20 hover:scale-[1.02] active:scale-95 transition-all`}
+            className={`flex items-center gap-2 bg-[#001F3F] text-white px-6 py-3 rounded-2xl font-black shadow-lg shadow-blue-900/20 hover:scale-[1.02] active:scale-95 transition-all`}
           >
-            <Plus size={24} />
-            <span>بدء أمر تشغيل جديد</span>
+            <Settings size={20} />
+            <span>أمر تشغيل تصنيع</span>
+          </button>
+
+          <button 
+            onClick={() => setIsAssemblyModalOpen(true)}
+            className={`flex items-center gap-2 bg-amber-500 text-white px-6 py-3 rounded-2xl font-black shadow-lg shadow-amber-500/20 hover:scale-[1.02] active:scale-95 transition-all`}
+          >
+            <Layers size={20} />
+            <span>أمر تجميع طقم</span>
           </button>
         </div>
       </div>
@@ -114,6 +131,22 @@ export default function ManufacturingPage() {
           }`}
         >
           تدقيق المخزون
+        </button>
+        <button
+          onClick={() => setActiveTab('batches')}
+          className={`px-8 py-3 rounded-[1.5rem] font-black transition-all flex items-center gap-2 ${
+            activeTab === 'batches' 
+              ? 'bg-amber-500 text-white shadow-lg' 
+              : 'text-gray-400 hover:text-gray-600 hover:bg-gray-50'
+          }`}
+        >
+          <Layers size={18} />
+          تجميع الإنتاج
+          {batches.length > 0 && (
+            <span className="bg-amber-100 text-amber-700 text-[10px] font-black px-2 py-0.5 rounded-full">
+              {batches.length}
+            </span>
+          )}
         </button>
       </div>
 
@@ -182,7 +215,7 @@ export default function ManufacturingPage() {
                         const isLow = item.stockQty < item.minLevel;
                         return (
                           <tr key={item._id} className="hover:bg-gray-50/50 transition-colors group">
-                            <td className="px-8 py-5 font-bold text-gray-400">{item.code}</td>
+                            <td className="px-8 py-5 font-bold text-gray-400">{item.sku}</td>
                             <td className="px-8 py-5">
                               <span className="font-black text-gray-800">{item.name}</span>
                             </td>
@@ -324,7 +357,7 @@ export default function ManufacturingPage() {
         <div className="space-y-8">
           {/* Print Only Header */}
           <div className="hidden print:flex flex-col items-center justify-center border-b-2 border-gray-900 pb-8 mb-8 text-center">
-             <h1 className="text-4xl font-black text-gray-900 mb-2 tracking-tighter brand-text">NexFlow ERP - جرد المواد الخام</h1>
+             <h1 className="text-4xl font-black text-gray-900 mb-2 tracking-tighter brand-text">ORCA FLOW ERP - جرد المواد الخام</h1>
              <p suppressHydrationWarning className="text-lg font-bold text-gray-600 italic">
                 تاريخ الاستخراج: {new Date().toLocaleDateString('ar-EG', { dateStyle: 'full' })}
              </p>
@@ -359,7 +392,7 @@ export default function ManufacturingPage() {
                    <tbody className="divide-y divide-gray-50 print:divide-gray-500">
                       {rawMaterials.map((item) => (
                          <tr key={item._id} className="hover:bg-gray-50/50 transition-colors">
-                            <td className="px-8 py-6 font-bold text-gray-400 print:text-gray-900">{item.code}</td>
+                            <td className="px-8 py-6 font-bold text-gray-400 print:text-gray-900">{item.sku}</td>
                             <td className="px-8 py-6">
                                <span className="font-black text-gray-800">{item.name}</span>
                             </td>
@@ -391,6 +424,159 @@ export default function ManufacturingPage() {
       )}
 
 
+      {/* ── Batch Assembly Tab ── */}
+      {activeTab === 'batches' && (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-1.5 rounded-full bg-amber-500" />
+              <div>
+                <h2 className="text-2xl font-black text-gray-800">تجميع الإنتاج (Batch Assembly)</h2>
+                <p className="text-gray-400 font-bold italic text-sm mt-0.5">
+                  استعراض الأوامر المرتبطة بنفس الدفعة — سرير + دولاب + تسريحة = غرفة نوم
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {batches.length === 0 ? (
+            <div className="bg-white rounded-[2.5rem] py-20 flex flex-col items-center justify-center gap-6 border border-dashed border-amber-200 text-center">
+              <div className="h-20 w-20 bg-amber-50 rounded-full flex items-center justify-center text-amber-300">
+                <Layers size={48} />
+              </div>
+              <div>
+                <p className="text-xl font-black text-gray-800">لا يوجد دفعات مجمعة بعد</p>
+                <p className="text-gray-400 font-bold italic mt-2 max-w-md">
+                  عند بدء أمر تشغيل، أدخل "وسم الدفعة" مثل "غرفة نوم فندقية - دفعة A"
+                  في أوامر السرير والدولاب والتسريحة. ستظهر هنا مجمعةً تلقائياً.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {batches.map((batch: any, bIdx: number) => {
+                const completedPct = batch.orders.length > 0
+                  ? Math.round((batch.completedCount / batch.orders.length) * 100)
+                  : 0;
+                return (
+                  <motion.div
+                    key={bIdx}
+                    initial={{ opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: bIdx * 0.08 }}
+                    className="bg-white rounded-[2.5rem] shadow-sm border border-gray-100 overflow-hidden"
+                  >
+                    {/* Batch Header */}
+                    <div className="flex items-center justify-between px-8 py-6 border-b border-gray-100 bg-amber-50/30">
+                      <div className="flex items-center gap-4">
+                        <div className="h-12 w-12 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center font-black text-lg">
+                          #{bIdx + 1}
+                        </div>
+                        <div>
+                          <p className="font-black text-xl text-gray-800">{batch.batchTag}</p>
+                          <p className="text-sm text-gray-400 font-bold">
+                            {batch.orders.length} أمر تشغيل · {batch.totalPieces} قطعة إجمالاً
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        {/* Progress */}
+                        <div className="text-left">
+                          <p className="text-[10px] font-black text-gray-400 uppercase mb-1">التقدم</p>
+                          <p className={`text-xl font-black ${batch.allCompleted ? 'text-emerald-600' : 'text-amber-600'}`}>
+                            {batch.completedCount}/{batch.orders.length}
+                          </p>
+                        </div>
+                        <div className={`px-4 py-2 rounded-2xl text-xs font-black ${
+                          batch.allCompleted
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-amber-100 text-amber-700 animate-pulse'
+                        }`}>
+                          {batch.allCompleted ? 'مكتملة ✓' : 'قيد الإنتاج'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div className="h-1.5 bg-gray-100">
+                      <motion.div
+                        initial={{ width: 0 }}
+                        animate={{ width: `${completedPct}%` }}
+                        transition={{ duration: 0.8, ease: 'easeOut' }}
+                        className={`h-full ${batch.allCompleted ? 'bg-emerald-500' : 'bg-amber-400'}`}
+                      />
+                    </div>
+
+                    {/* Pieces Table */}
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-right border-collapse">
+                        <thead>
+                          <tr className="bg-gray-50/50 border-b border-gray-100">
+                            <th className="px-8 py-4 text-xs font-black text-gray-400 uppercase">كود الأمر</th>
+                            <th className="px-8 py-4 text-xs font-black text-gray-400 uppercase">القطعة</th>
+                            <th className="px-8 py-4 text-xs font-black text-gray-400 uppercase text-center">الكمية</th>
+                            <th className="px-8 py-4 text-xs font-black text-gray-400 uppercase text-center">الحالة</th>
+                            <th className="px-8 py-4 text-xs font-black text-gray-400 uppercase text-center">الإنتاج الفعلي</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-50">
+                          {batch.orders.map((order: any, oIdx: number) => (
+                            <tr key={oIdx} className="hover:bg-gray-50/50 transition-colors">
+                              <td className="px-8 py-4">
+                                <span className="bg-gray-100 px-3 py-1 rounded-lg font-bold text-gray-500 text-xs">{order.orderNumber}</span>
+                              </td>
+                              <td className="px-8 py-4">
+                                <span className="font-black text-gray-800">{order.outputProduct?.productId?.name || 'غير معروف'}</span>
+                                <span className="text-[10px] text-gray-400 font-bold mr-2">{order.outputProduct?.productId?.sku}</span>
+                              </td>
+                              <td className="px-8 py-4 text-center font-black text-gray-800">
+                                {order.outputProduct?.qty} قطعة
+                              </td>
+                              <td className="px-8 py-4 text-center">
+                                {order.status === 'completed' ? (
+                                  <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black flex items-center gap-1 justify-center w-fit mx-auto">
+                                    <CheckCircle2 size={10} /> مكتمل
+                                  </span>
+                                ) : (
+                                  <span className="px-3 py-1 rounded-full bg-blue-100 text-blue-600 text-[10px] font-black flex items-center gap-1 justify-center w-fit mx-auto">
+                                    <Clock size={10} /> قيد التنفيذ
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-8 py-4 text-center font-bold text-emerald-600">
+                                {order.status === 'completed' ? `${order.actualYield} سليم` : '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        {/* Batch Total Row */}
+                        <tfoot>
+                          <tr className="bg-gray-50 border-t-2 border-gray-100">
+                            <td colSpan={2} className="px-8 py-4 font-black text-gray-600 uppercase text-sm">
+                              إجمالي الدفعة
+                            </td>
+                            <td className="px-8 py-4 text-center font-black text-amber-600 text-lg">
+                              {batch.totalPieces} قطعة
+                            </td>
+                            <td className="px-8 py-4 text-center font-black text-emerald-600">
+                              {batch.completedCount} / {batch.orders.length} أوامر
+                            </td>
+                            <td className="px-8 py-4 text-center font-black text-emerald-600">
+                              {batch.orders.reduce((s: number, o: any) => s + (o.actualYield || 0), 0)} سليم
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+
       {/* Modals */}
       <MaterialModal 
         isOpen={isMaterialModalOpen}
@@ -401,12 +587,32 @@ export default function ManufacturingPage() {
         isOpen={isWorkOrderModalOpen}
         onClose={() => setIsWorkOrderModalOpen(false)}
         onSuccess={fetchOrders}
+        mode={workOrderMode}
       />
       <WorkOrderCompletionModal 
         isOpen={isCompletionModalOpen}
         onClose={() => setIsCompletionModalOpen(false)}
         onSuccess={() => { fetchMaterials(); fetchOrders(); }}
         order={selectedOrder}
+      />
+      <AssemblyOrderModal
+        isOpen={isAssemblyModalOpen}
+        onClose={() => setIsAssemblyModalOpen(false)}
+        onSuccess={() => { fetchOrders(); }}
+        onOpenProductModal={() => setIsProductModalOpen(true)}
+      />
+      <ProductModal
+        isOpen={isProductModalOpen}
+        onClose={() => {
+          setIsProductModalOpen(false);
+          // Re-open assembly modal so they can continue
+          setTimeout(() => setIsAssemblyModalOpen(true), 300);
+        }}
+        onSuccess={() => {
+          toast.success("تم تسجيل الطقم بنجاح! يمكنك الآن تجميعه.");
+        }}
+        activeTabType="manufactured"
+        initialProductLevel="طقم"
       />
     </div>
   )

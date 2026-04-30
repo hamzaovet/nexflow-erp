@@ -10,12 +10,15 @@ import {
   Search, 
   Building2,
   Loader2,
-  Banknote
+  Banknote,
+  FileText
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
+import Link from 'next/link'
 import { getSuppliers, deleteSupplier } from '@/app/lib/actions/suppliers'
 import SupplierModal from './SupplierModal'
 import SupplierPaymentModal from './SupplierPaymentModal'
+import toast from 'react-hot-toast'
 
 export default function SuppliersPage() {
   const [suppliers, setSuppliers] = useState<any[]>([])
@@ -38,20 +41,16 @@ export default function SuppliersPage() {
   }, [])
 
   const handleDelete = async (id: string) => {
-    const pin = window.prompt("⚠️ لإتمام عملية الحذف النهائية، يرجى إدخال الرقم السري لمدير النظام:");
-    
-    if (pin === "2026") {
-      startTransition(async () => {
-        const result = await deleteSupplier(id)
-        if (result.success) {
-          fetchSuppliers()
-        } else {
-          alert(result.error)
-        }
-      })
-    } else if (pin !== null) {
-      alert("❌ رمز الأمان غير صحيح. تم إلغاء عملية الحذف لحماية البيانات.");
-    }
+    if (!window.confirm('تأكيد: هل تريد حذف هذا المورد نهائياً؟')) return
+    startTransition(async () => {
+      const result = await deleteSupplier(id)
+      if (result.success) {
+        toast.success('تم حذف المورد بنجاح')
+        fetchSuppliers()
+      } else {
+        toast.error(result.error || 'حدث خطأ أثناء الحذف')
+      }
+    })
   }
 
   const filteredSuppliers = suppliers.filter(s => 
@@ -167,6 +166,13 @@ export default function SuppliersPage() {
                       >
                         <Banknote size={18} />
                       </button>
+                      <Link 
+                        href={`/dashboard/suppliers/${supplier._id}`}
+                        className="p-2.5 text-[#D4AF37] hover:bg-[#D4AF37]/10 rounded-xl transition-all"
+                        title="عرض كشف الحساب"
+                      >
+                        <FileText size={18} />
+                      </Link>
                       <button 
                         onClick={() => handleDelete(supplier._id)}
                         className="p-2.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all border border-transparent"

@@ -2,7 +2,6 @@
 
 import mongoose from 'mongoose';
 import PurchaseInvoice from '@/models/PurchaseInvoice';
-import RawMaterial from '@/models/RawMaterial';
 import Product from '@/models/Product';
 import Supplier from '@/models/Supplier';
 import Transaction from '@/models/Transaction';
@@ -10,11 +9,13 @@ import TreasuryTransaction from '@/models/TreasuryTransaction';
 import connectToDatabase from '@/lib/mongodb';
 import { revalidatePath } from 'next/cache';
 import { updateProductProductionCost } from './production';
+import SpecialContract from '@/models/SpecialContract';
+import { generateWorkOrdersForContract } from './contracts';
 
 export async function getRawMaterials() {
   await connectToDatabase();
   try {
-    const materials = await RawMaterial.find({}).sort({ name: 1 }).lean();
+    const materials = await Product.find({ type: 'raw_material' }).sort({ name: 1 }).lean();
     return JSON.parse(JSON.stringify(materials));
   } catch (error) {
     console.error("❌ Error fetching raw materials:", error);
@@ -40,59 +41,43 @@ export async function addPurchaseInvoice(data: {
 
     // 1. Process each item (Update Stock & Avg Cost)
     for (const item of data.items) {
-      const type = item.itemType; // 'RawMaterial' or 'Product'
-      let itemDoc;
-      
-      if (type === 'RawMaterial') {
-        itemDoc = await RawMaterial.findById(item.itemId).session(session);
-      } else {
-        itemDoc = await Product.findById(item.itemId).session(session);
-      }
+      const itemDoc = await Product.findById(item.itemId).session(session);
 
       if (!itemDoc) throw new Error(`الصنف غير موجود: ${item.itemId}`);
 
       const subtotal = Number(item.qty) * Number(item.price);
       totalAmount += subtotal;
-      descriptions.push(`${itemDoc.name} (${item.qty} ${type === 'RawMaterial' ? itemDoc.unit : (itemDoc.baseUnitName || 'قطعة')})`);
+      descriptions.push(`${itemDoc.name} (${item.qty} ${itemDoc.unit || itemDoc.baseUnitName || 'قطعة'})`);
 
       itemsToSave.push({
         itemId: itemDoc._id,
-        onModel: type,
+        onModel: 'Product',
         qty: Number(item.qty),
         price: Number(item.price),
         lineTotal: subtotal
       });
 
-      // Calculate Moving Average Cost (متوسط التكلفة المتحرك)
+      // Calculate Moving Average Cost
       const currentStock = Number(itemDoc.stockQty) || 0;
-      const currentAvgCost = Number(itemDoc.avgCost) || (type === 'Product' ? (itemDoc.purchaseCost || 0) : 0);
+      const currentAvgCost = Number(itemDoc.avgCost) || Number(itemDoc.purchaseCost) || 0;
       const totalNewStock = currentStock + Number(item.qty);
       
       const newAvgCost = totalNewStock > 0 
         ? ((currentStock * currentAvgCost) + (Number(item.qty) * Number(item.price))) / totalNewStock
         : Number(item.price);
 
-      if (type === 'RawMaterial') {
-        await RawMaterial.findByIdAndUpdate(itemDoc._id, {
-          $set: { 
-            stockQty: Number(totalNewStock),
-            avgCost: Number(newAvgCost)
-          }
-        }).session(session);
-
-        // Recursive Cost Update for Products using this Raw Material
-        const productsUsingMaterial = await Product.find({ 'formula.materialId': item.itemId }).session(session);
-        for (const product of productsUsingMaterial) {
-          await updateProductProductionCost(product._id.toString());
+      await Product.findByIdAndUpdate(itemDoc._id, {
+        $set: { 
+          stockQty: Number(totalNewStock),
+          avgCost: Number(newAvgCost),
+          purchaseCost: Number(newAvgCost) // Sync for backward compat
         }
-      } else {
-        await Product.findByIdAndUpdate(itemDoc._id, {
-          $set: { 
-            stockQty: Number(totalNewStock),
-            avgCost: Number(newAvgCost),
-            purchaseCost: Number(newAvgCost) // Sync with purchaseCost for storefront/backward compat
-          }
-        }).session(session);
+      }).session(session);
+
+      // Recursive Cost Update for Products using this item in their recipe
+      const productsUsingItem = await Product.find({ 'manufacturingRecipe.materialId': item.itemId }).session(session);
+      for (const product of productsUsingItem) {
+        await updateProductProductionCost(product._id.toString());
       }
     }
 
@@ -168,6 +153,143 @@ export async function addPurchaseInvoice(data: {
   }
 }
 
+export async function convertDraftPurchaseInvoice(invoiceId: string, data: {
+  supplierId: string;
+  amountPaid: number;
+  paymentMethod: 'Cash' | 'Check' | 'Transfer' | 'Credit';
+  dueDate?: string;
+}) {
+  await connectToDatabase();
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    const draftInvoice = await PurchaseInvoice.findById(invoiceId).session(session);
+    if (!draftInvoice) {
+      throw new Error(`الفاتورة غير موجودة بالمعرف: ${invoiceId}`);
+    }
+    // Allow 'undefined' to support legacy drafts created before the schema was fully reloaded
+    if (draftInvoice.status !== 'draft' && draftInvoice.status !== undefined) {
+      if (draftInvoice.status === 'completed') {
+         // The invoice is already completed. Ensure the contract is advanced to in_production.
+         const contract = await SpecialContract.findOne({ purchaseOrderId: invoiceId });
+         if (contract && contract.status === 'approved') {
+             contract.status = 'in_production';
+             await contract.save();
+             // Trigger generation of Work Orders if they haven't been generated yet
+             // Note: generateWorkOrdersForContract should ideally be idempotent as well.
+             await generateWorkOrdersForContract(contract._id.toString());
+         }
+         return { success: true, message: "الفاتورة تم اعتمادها مسبقاً، تم تحديث حالة التعاقد لمتابعة مسار العمل." };
+      }
+      throw new Error(`الفاتورة ليست كمسودة، حالتها الحالية: ${draftInvoice.status}`);
+    }
+
+    let totalAmount = 0;
+    const descriptions = [];
+
+    // 1. Process each item (Update Stock & Avg Cost)
+    for (const item of draftInvoice.items) {
+      const itemDoc = await Product.findById(item.itemId).session(session);
+      if (!itemDoc) throw new Error(`الصنف غير موجود: ${item.itemId}`);
+
+      const subtotal = Number(item.qty) * Number(item.price);
+      totalAmount += subtotal;
+      descriptions.push(`${itemDoc.name} (${item.qty} ${itemDoc.unit || itemDoc.baseUnitName || 'قطعة'})`);
+
+      // Calculate Moving Average Cost
+      const currentStock = Number(itemDoc.stockQty) || 0;
+      const currentAvgCost = Number(itemDoc.avgCost) || Number(itemDoc.purchaseCost) || 0;
+      const totalNewStock = currentStock + Number(item.qty);
+      
+      const newAvgCost = totalNewStock > 0 
+        ? ((currentStock * currentAvgCost) + (Number(item.qty) * Number(item.price))) / totalNewStock
+        : Number(item.price);
+
+      await Product.findByIdAndUpdate(itemDoc._id, {
+        $set: { 
+          stockQty: Number(totalNewStock),
+          avgCost: Number(newAvgCost),
+          purchaseCost: Number(newAvgCost) 
+        }
+      }).session(session);
+
+      const productsUsingItem = await Product.find({ 'manufacturingRecipe.materialId': item.itemId }).session(session);
+      for (const product of productsUsingItem) {
+        await updateProductProductionCost(product._id.toString());
+      }
+    }
+
+    const remainingBalance = Number(totalAmount) - Number(data.amountPaid);
+
+    // 2. Update the existing draft invoice
+    draftInvoice.supplier = data.supplierId;
+    draftInvoice.amountPaid = data.amountPaid;
+    draftInvoice.paymentMethod = data.paymentMethod;
+    if (data.dueDate) draftInvoice.dueDate = new Date(data.dueDate);
+    draftInvoice.status = 'completed';
+    draftInvoice.totalAmount = totalAmount; // Recalculate just in case
+    
+    await draftInvoice.save({ session });
+
+    // 3. Log Transaction Data
+    const transaction = new Transaction({
+      type: 'Purchase',
+      amount: totalAmount,
+      amountPaid: data.amountPaid,
+      paymentMethod: data.paymentMethod,
+      dueDate: data.dueDate ? new Date(data.dueDate) : undefined,
+      partyId: data.supplierId,
+      partyModel: 'Supplier',
+      description: `تحويل أمر توريد لفاتورة مشتريات فعلية رقم ${draftInvoice.invoiceNumber}: ${descriptions.join('، ')}`,
+      date: new Date(),
+    });
+    await transaction.save({ session });
+
+    // 4. Update Supplier Balance
+    await Supplier.findByIdAndUpdate(data.supplierId, {
+      $inc: { currentBalance: Number(remainingBalance) }
+    }).session(session);
+
+    // 5. Treasury Integration
+    if (data.amountPaid > 0) {
+      await new TreasuryTransaction({
+        type: 'out',
+        amount: Number(data.amountPaid),
+        category: 'purchase_payment',
+        description: `دفع نقدي - تحويل أمر توريد رقم ${draftInvoice.invoiceNumber}`,
+        date: new Date()
+      }).save({ session });
+    }
+
+    await session.commitTransaction();
+    session.endSession();
+
+    // 6. Check if this draft PO is linked to a Special Contract. If so, trigger Work Orders!
+    const contract = await SpecialContract.findOne({ purchaseOrderId: invoiceId });
+    if (contract) {
+      contract.status = 'in_production';
+      await contract.save();
+      // Trigger generation of Work Orders
+      await generateWorkOrdersForContract(contract._id.toString());
+    }
+
+    revalidatePath('/dashboard/manufacturing');
+    revalidatePath('/dashboard/purchases');
+    revalidatePath('/dashboard/treasury');
+    revalidatePath('/dashboard/suppliers');
+    revalidatePath('/dashboard/products');
+    revalidatePath('/dashboard/contracts');
+    
+    return { success: true, invoice: JSON.parse(JSON.stringify(draftInvoice)) };
+  } catch (error: any) {
+    await session.abortTransaction();
+    session.endSession();
+    console.error("❌ Error converting draft purchase invoice:", error);
+    return { success: false, error: error.message || "حدث خطأ أثناء معالجة الفاتورة" };
+  }
+}
+
 export async function getPurchaseInvoices() {
   await connectToDatabase();
   try {
@@ -203,10 +325,7 @@ export async function createPurchaseReturn(returnData: any) {
     const descriptions = [];
 
     for (const item of items) {
-      const type = item.itemType || 'RawMaterial';
-      const model = type === 'RawMaterial' ? RawMaterial : Product;
-      
-      const itemDoc = await model.findById(item.itemId);
+      const itemDoc = await Product.findById(item.itemId);
       if (!itemDoc) throw new Error(`الصنف غير موجود: ${item.itemId}`);
 
       // 1. VALIDATE STOCK
@@ -220,14 +339,14 @@ export async function createPurchaseReturn(returnData: any) {
 
       itemsToSave.push({
         itemId: itemDoc._id,
-        onModel: type,
+        onModel: 'Product',
         qty: item.qty,
         price: item.price,
         lineTotal
       });
 
       // 2. DECREASE STOCK
-      await model.findByIdAndUpdate(itemDoc._id, { 
+      await Product.findByIdAndUpdate(itemDoc._id, { 
         $inc: { stockQty: Number(-item.qty) } 
       });
     }
@@ -270,7 +389,8 @@ export async function createPurchaseReturn(returnData: any) {
 export async function getRawMaterialValue() {
   await connectToDatabase();
   try {
-    const result = await RawMaterial.aggregate([
+    const result = await Product.aggregate([
+      { $match: { type: 'raw_material' } },
       { $group: { _id: null, total: { $sum: { $multiply: ["$stockQty", "$avgCost"] } } } }
     ]);
     return result[0]?.total || 0;

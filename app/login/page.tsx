@@ -8,7 +8,7 @@ import { User, Lock, Loader2, AlertCircle } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('')
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -21,7 +21,7 @@ export default function LoginPage() {
 
     try {
       const result = await signIn('credentials', {
-        email,
+        username,
         password,
         redirect: false,
       })
@@ -66,7 +66,7 @@ export default function LoginPage() {
         <div className="bg-black/60 backdrop-blur-xl border border-white/10 rounded-[2.5rem] p-10 shadow-2xl">
           <div className="flex flex-col items-center mb-10 text-center">
             <div className="brand-text text-white text-5xl mb-4 tracking-tighter shadow-2xl">
-              NexFlow <span className="text-[#FF9900]">ERP</span>
+              ORCA FLOW <span className="text-[#FF9900]">ERP</span>
             </div>
             <h1 className="text-xl font-black mb-2 text-gray-300 uppercase tracking-widest">Secure Access</h1>
             <p className="text-gray-500 font-bold uppercase text-[10px] tracking-widest">Enterprise Management Portal</p>
@@ -74,15 +74,16 @@ export default function LoginPage() {
 
           <form onSubmit={handleLogin} className="space-y-6">
             <div className="space-y-2">
-              <label className="block text-sm font-bold text-gray-300 pr-2">البريد الإلكتروني</label>
+              <label className="block text-sm font-bold text-gray-300 pr-2">اسم المستخدم</label>
               <div className="relative group">
                 <User className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 group-focus-within:text-[#D4AF37] transition-colors" size={20} />
                 <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  type="text"
+                  name="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
                   className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pr-12 pl-4 text-white placeholder:text-gray-600 outline-none focus:ring-[#001F3F] focus:border-[#FF9900] transition-all font-bold"
-                  placeholder="admin@nexflow.com"
+                  placeholder="maestro"
                   required
                 />
               </div>
@@ -94,6 +95,7 @@ export default function LoginPage() {
                 <Lock className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 group-focus-within:text-[#D4AF37] transition-colors" size={20} />
                 <input
                   type="password"
+                  name="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pr-12 pl-4 text-white placeholder:text-gray-600 outline-none focus:ring-2 focus:ring-[#D4AF37]/50 focus:border-[#D4AF37] transition-all font-bold"

@@ -17,12 +17,15 @@ import {
   Phone,
   MapPin,
   Banknote,
-  User
+  User,
+  FileText
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
+import Link from 'next/link'
 import { getCustomers, deleteCustomer } from '@/app/lib/actions/customers'
 import CustomerModal from './CustomerModal'
 import CustomerPaymentModal from './CustomerPaymentModal'
+import toast from 'react-hot-toast'
 
 export default function CustomersPage() {
   const [customers, setCustomers] = useState<any[]>([])
@@ -45,17 +48,16 @@ export default function CustomersPage() {
   }, [])
 
   const handleDelete = async (id: string) => {
-    const pin = window.prompt("⚠️ لإتمام عملية الحذف النهائية وحماية حسابات المؤسسة، يرجى إدخال رمز الأمان (NEXARA-2026):");
-    
-    if (pin === "NEXARA-2026") {
-      startTransition(async () => {
-        const result = await deleteCustomer(id)
-        if (result.success) fetchCustomers()
-        else alert(result.error)
-      })
-    } else if (pin !== null) {
-      alert("❌ رمز الأمان غير صحيح. تم إلغاء عملية الحذف لحماية البيانات.");
-    }
+    if (!window.confirm('تأكيد: هل تريد حذف هذا العميل نهائياً؟')) return
+    startTransition(async () => {
+      const result = await deleteCustomer(id)
+      if (result.success) {
+        toast.success('تم حذف العميل بنجاح')
+        fetchCustomers()
+      } else {
+        toast.error(result.error || 'حدث خطأ أثناء الحذف')
+      }
+    })
   }
 
   const filteredCustomers = customers.filter(c => 
@@ -191,7 +193,7 @@ export default function CustomersPage() {
                       </td>
                       <td className="px-8 py-6 text-center">
                         {isBranch ? (
-                          <span className="px-3 py-1 rounded-full bg-blue-100 text-blue-700 text-[10px] font-black border border-blue-200">فرع NexFlow ERP</span>
+                          <span className="px-3 py-1 rounded-full bg-blue-100 text-blue-700 text-[10px] font-black border border-blue-200">فرع ORCA FLOW ERP</span>
                         ) : (
                           <span className="px-3 py-1 rounded-full bg-gray-100 text-gray-600 text-[10px] font-black">عميل خارجي</span>
                         )}
@@ -231,6 +233,13 @@ export default function CustomersPage() {
                           >
                             <Banknote size={18} />
                           </button>
+                          <Link 
+                            href={`/dashboard/customers/${customer._id}`}
+                            className="p-2.5 text-[#D4AF37] hover:bg-[#D4AF37]/10 rounded-xl transition-all"
+                            title="عرض كشف الحساب"
+                          >
+                            <FileText size={18} />
+                          </Link>
                           <button 
                             onClick={() => handleDelete(customer._id)}
                             className="p-2.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all" 

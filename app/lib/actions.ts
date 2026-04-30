@@ -2,7 +2,6 @@
 
 import connectToDatabase from '@/lib/mongodb';
 import Product from '@/models/Product';
-import RawMaterial from '@/models/RawMaterial';
 import Customer from '@/models/Customer';
 import Supplier from '@/models/Supplier';
 import WorkOrder from '@/models/WorkOrder';
@@ -23,8 +22,8 @@ export async function getDashboardStats() {
       activeWorkOrders,
       totalSales
     ] = await Promise.all([
-      Product.countDocuments(),
-      RawMaterial.countDocuments(),
+      Product.countDocuments({ type: { $ne: 'raw' } }),
+      Product.countDocuments({ type: 'raw' }),
       Customer.countDocuments(),
       Supplier.countDocuments(),
       WorkOrder.countDocuments({ status: 'pending' }),

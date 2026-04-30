@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { addCustomer, updateCustomer } from '@/app/lib/actions/customers'
+import toast from 'react-hot-toast'
 
 interface CustomerModalProps {
   isOpen: boolean
@@ -31,17 +32,17 @@ export default function CustomerModal({ isOpen, onClose, onSuccess, customer }: 
   useEffect(() => {
     if (customer) {
       setCustomerType(customer.customerType)
-      setTier(customer.pricingTier || 'Retail')
+      setTier(customer.pricingTier || 'قطاعي')
     } else {
       setCustomerType('external')
-      setTier('Retail')
+      setTier('قطاعي')
     }
   }, [customer])
 
-  // Reset tier to Retail if it's an internal branch
+  // Reset tier for internal branches
   useEffect(() => {
     if (customerType === 'internal_node') {
-       setTier('Retail')
+       setTier('قطاعي')
     }
   }, [customerType])
 
@@ -55,10 +56,11 @@ export default function CustomerModal({ isOpen, onClose, onSuccess, customer }: 
         : await addCustomer(formData)
 
       if (result.success) {
+        toast.success(customer ? 'تم تحديث بيانات العميل بنجاح ✅' : 'تم حفظ بيانات العميل بنجاح ✅')
         onSuccess()
         onClose()
       } else {
-        alert(result.error)
+        toast.error('خطأ: ' + result.error)
       }
     })
   }
@@ -179,26 +181,39 @@ export default function CustomerModal({ isOpen, onClose, onSuccess, customer }: 
                       className="w-full bg-white border border-gray-100 rounded-2xl py-4 pl-12 pr-6 outline-none focus:ring-2 focus:ring-[#FF9900]/20 focus:border-[#FF9900] transition-all font-black appearance-none disabled:bg-gray-50 text-gray-800"
                       disabled={customerType === 'internal_node'}
                     >
-                      <option value="Retail">سعر التجزئة</option>
-                      <option value="Wholesale">سعر الجملة</option>
-                      <option value="Distributor">سعر الموزع</option>
-                      <option value="Representative">سعر المندوب</option>
+                      <option value="قطاعي">سعر التجزئة</option>
+                      <option value="جملة">سعر الجملة</option>
+                      <option value="موزع">سعر الموزع</option>
+                      <option value="مندوب">سعر المندوب</option>
                     </select>
                   </div>
                   {customerType === 'internal_node' && (
                     <p className="text-[8px] text-[#FF9900] font-bold mt-1 uppercase">* الفروع الداخلية تعامل بسعر التجزئة افتراضياً</p>
                   )}
                </div>
-               <div className="space-y-2">
-                  <label className="text-[10px] font-black text-gray-400 pl-2 uppercase">الرصيد الافتتاحي (ج.م)</label>
-                  <input 
-                    name="currentBalance"
-                    type="number"
-                    defaultValue={customer?.currentBalance || 0}
-                    className="w-full bg-gray-50 border border-gray-100 rounded-2xl py-4 px-6 outline-none focus:ring-2 focus:ring-[#001F3F]/20 focus:border-[#001F3F] transition-all font-black text-center text-gray-800"
-                  />
-                  <p className="text-[8px] text-gray-400 font-bold mt-1 text-center uppercase">موجب: علينا له | سالـب: لنا عنده</p>
-               </div>
+               {customer ? (
+                 <div className="space-y-2">
+                    <label className="text-[10px] font-black text-gray-400 pl-2 uppercase">رصيد أول المدة الافتتاحي (ج.م)</label>
+                    <input 
+                      name="openingBalance"
+                      type="number"
+                      defaultValue={customer?.openingBalance ?? 0}
+                      className="w-full bg-gray-50 border border-gray-100 rounded-2xl py-4 px-6 outline-none focus:ring-2 focus:ring-[#001F3F]/20 focus:border-[#001F3F] transition-all font-black text-center text-gray-800"
+                    />
+                    <p className="text-[8px] text-gray-400 font-bold mt-1 text-center uppercase">رصيد مرحل من نظام سابق — موجب: لنا عنده | سالب: علينا له</p>
+                 </div>
+               ) : (
+                 <div className="space-y-2">
+                    <label className="text-[10px] font-black text-gray-400 pl-2 uppercase">الرصيد الافتتاحي (ج.م)</label>
+                    <input 
+                      name="currentBalance"
+                      type="number"
+                      defaultValue={0}
+                      className="w-full bg-gray-50 border border-gray-100 rounded-2xl py-4 px-6 outline-none focus:ring-2 focus:ring-[#001F3F]/20 focus:border-[#001F3F] transition-all font-black text-center text-gray-800"
+                    />
+                    <p className="text-[8px] text-gray-400 font-bold mt-1 text-center uppercase">موجب: علينا له | سالـب: لنا عنده</p>
+                 </div>
+               )}
             </div>
           </div>
 

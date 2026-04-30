@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { makeSupplierPayment } from '@/app/lib/actions/payments'
+import toast from 'react-hot-toast'
 
 interface SupplierPaymentModalProps {
   isOpen: boolean
@@ -39,10 +40,11 @@ export default function SupplierPaymentModal({ isOpen, onClose, onSuccess, suppl
     startTransition(async () => {
       const result = await makeSupplierPayment(formData)
       if (result.success) {
+        toast.success('تم إصدار سند الصرف بنجاح ✅')
         onSuccess()
         onClose()
       } else {
-        alert(result.error)
+        toast.error(result.error || 'حدث خطأ أثناء المعالجة')
       }
     })
   }

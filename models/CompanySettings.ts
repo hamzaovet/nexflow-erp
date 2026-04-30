@@ -2,6 +2,7 @@ import { Schema, model, models } from 'mongoose';
 
 const CompanySettingsSchema = new Schema({
   companyName: { type: String, required: true },
+  companyDescription: { type: String, default: "" },
   companyLogoUrl: { type: String, default: "" },
   taxNumber: { type: String, default: "" },
   commercialRegister: { type: String, default: "" },
@@ -17,9 +18,9 @@ const CompanySettingsSchema = new Schema({
     imageUrl: { type: String },
     title: { type: String },
     message: { type: String },
-  }]
+  }],
+  // Security for Destructive Actions
+  masterPin: { type: String, default: "0000" }, // For rapid admin verification
 }, { timestamps: true });
 
-// Singleton enforcement during access is easier in actions, 
-// but we only need one record for the system globally.
 export default models.CompanySettings || model('CompanySettings', CompanySettingsSchema);

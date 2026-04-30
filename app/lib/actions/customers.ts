@@ -32,6 +32,7 @@ export async function addCustomer(formData: FormData) {
       address,
       pricingTier,
       customerType,
+      openingBalance: currentBalance,
       currentBalance
     });
 
@@ -52,19 +53,38 @@ export async function updateCustomer(id: string, formData: FormData) {
   const address = formData.get('address') as string;
   const pricingTier = formData.get('pricingTier') as string;
   const customerType = formData.get('customerType') as string;
-  const currentBalance = Number(formData.get('currentBalance')) || 0;
+  const openingBalanceRaw = formData.get('openingBalance');
+  const openingBalance = openingBalanceRaw !== null ? Number(openingBalanceRaw) : null;
 
   try {
-    const updateData = {
+    const updateData: any = {
       name,
       phone,
       address,
       pricingTier,
       customerType,
-      'currentBalance': currentBalance, // Explicit key string to match previous pattern
     };
 
-    // Strict findByIdAndUpdate with $set dot-notation for nested/numeric fields
+    // If openingBalance was explicitly submitted, save it and recompute currentBalance
+    if (openingBalance !== null && !isNaN(openingBalance)) {
+      updateData.openingBalance = openingBalance;
+      // Recompute net transactions to derive currentBalance accurately
+      const SalesInvoice = (await import('@/models/SalesInvoice')).default;
+      const PaymentReceipt = (await import('@/models/PaymentReceipt')).default;
+      const invoices = await SalesInvoice.find({ customer: id }).lean();
+      let netTx = 0;
+      for (const inv of invoices as any[]) {
+        if (inv.invoiceType === 'invoice') { netTx += inv.totalAmount || 0; netTx -= inv.amountPaid || 0; }
+        else if (inv.invoiceType === 'return') { netTx -= inv.totalAmount || 0; netTx += inv.amountPaid || 0; }
+      }
+      const receipts = await PaymentReceipt.find({ partyId: id, partyModel: 'Customer', status: 'posted' }).lean();
+      for (const rec of receipts as any[]) {
+        if (rec.receiptType === 'CashIn') { netTx -= rec.amount || 0; }
+        else { netTx += rec.amount || 0; }
+      }
+      updateData.currentBalance = openingBalance + netTx;
+    }
+
     const updated = await Customer.findByIdAndUpdate(
       id, 
       { $set: updateData },
@@ -74,6 +94,7 @@ export async function updateCustomer(id: string, formData: FormData) {
     if (!updated) return { success: false, error: "العميل غير موجود" };
 
     revalidatePath('/dashboard/customers');
+    revalidatePath('/dashboard/reports');
     return { success: true };
   } catch (error) {
     console.error("❌ Error updating customer:", error);

@@ -60,7 +60,7 @@ export default function InvoiceViewModal({ isOpen, onClose, invoice }: InvoiceVi
               <img src={settings.companyLogoUrl} alt="Logo" className="h-20 mb-4 object-contain" />
             ) : (
               <h1 className="brand-text text-4xl font-black text-gray-900 mb-2">
-                {settings?.companyName || "NexFlow"} <span className="text-[#FF9900]">ERP</span>
+                {settings?.companyName || "ORCA FLOW"} <span className="text-[#FF9900]">ERP</span>
               </h1>
             )}
             <div className="space-y-1">
@@ -211,12 +211,12 @@ export default function InvoiceViewModal({ isOpen, onClose, invoice }: InvoiceVi
 
             {/* Print Footer (DYNAMIC) */}
             <div className="hidden print:block mt-20 pt-10 border-t border-dashed border-gray-300 text-center">
-                <p className="text-sm font-black text-gray-800 mb-1 italic">Thank you for choosing {settings?.companyName || "NexFlow ERP"}!</p>
+                <p className="text-sm font-black text-gray-800 mb-1 italic">Thank you for choosing {settings?.companyName || "ORCA FLOW ERP"}!</p>
                 <div className="flex items-center justify-center gap-6 text-[9px] font-bold text-gray-400 uppercase mb-4">
                   {settings?.contactPhone && <span>Contact: {settings.contactPhone}</span>}
                   {settings?.contactEmail && <span>Email: {settings.contactEmail}</span>}
                 </div>
-                <p className="text-[9px] font-bold text-gray-300 italic">This validated document was generated via NexFlow Cloud Core. © {new Date().getFullYear()} Nexara FMW Security.</p>
+                <p className="text-[9px] font-bold text-gray-300 italic">This validated document was generated via ORCA FLOW Cloud Core. © {new Date().getFullYear()} Nexara FMW Security.</p>
             </div>
         </div>
 

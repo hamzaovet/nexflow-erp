@@ -4,7 +4,7 @@ import React from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { signOut } from 'next-auth/react'
+import { useSession, signOut } from 'next-auth/react'
 import { 
   Home, 
   Factory, 
@@ -26,7 +26,7 @@ import {
   X
 } from 'lucide-react'
 import { getCompanySettings } from '@/app/lib/actions/settings'
-import GlobalTrialBanner from '@/components/GlobalTrialBanner'
+
 
 // Constants
 const BRAND_NAVY = "#001F3F"
@@ -34,17 +34,20 @@ const BRAND_ORANGE = "#FF9900"
 const SIDEBAR_BG = "#001F3F"
 
 const navLinks = [
-  { name: "الرئيسية", href: "/dashboard", icon: Home },
-  { name: "التصنيع والخامات", href: "/dashboard/manufacturing", icon: Factory },
-  { name: "المنتجات والمخزون", href: "/dashboard/products", icon: Package },
-  { name: "فواتير المبيعات", href: "/dashboard/sales", icon: ShoppingCart },
-  { name: "فواتير المشتريات", href: "/dashboard/purchases", icon: ShoppingCart },
-  { name: "إدارة الموردين", href: "/dashboard/suppliers", icon: Users },
-  { name: "إدارة العملاء والفروع", href: "/dashboard/customers", icon: Users },
-  { name: "الخزينة والمصروفات", href: "/dashboard/treasury", icon: Wallet },
-  { name: "التقارير والماليات", href: "/dashboard/reports", icon: TrendingUp },
-  { name: "إدارة التصنيفات", href: "/dashboard/settings/categories", icon: Layers },
-  { name: "إعدادات المنصة", href: "/dashboard/settings/company", icon: Settings },
+  { name: "الرئيسية", href: "/dashboard", icon: Home, roles: ['Admin', 'Sales_Rep', 'Purchasing_Officer', 'Inventory_Manager', 'Cashier', 'Demo'] },
+  { name: "التصنيع والخامات", href: "/dashboard/manufacturing", icon: Factory, roles: ['Admin', 'Demo'] },
+  { name: "المنتجات والمخزون", href: "/dashboard/products", icon: Package, roles: ['Admin', 'Inventory_Manager', 'Demo'] },
+  { name: "المخازن", href: "/dashboard/inventory", icon: Package, roles: ['Admin', 'Inventory_Manager', 'Demo'] },
+  { name: "المبيعات", href: "/dashboard/sales", icon: ShoppingCart, roles: ['Admin', 'Sales_Rep', 'Demo'] },
+  { name: "المشتريات", href: "/dashboard/purchases", icon: ShoppingCart, roles: ['Admin', 'Purchasing_Officer', 'Demo'] },
+  { name: "إدارة الموردين", href: "/dashboard/suppliers", icon: Users, roles: ['Admin', 'Purchasing_Officer', 'Demo'] },
+  { name: "الطلبيات الخاصة", href: "/dashboard/contracts", icon: Factory, roles: ['Admin', 'Sales_Rep', 'Demo'] },
+  { name: "إدارة العملاء والفروع", href: "/dashboard/customers", icon: Users, roles: ['Admin', 'Sales_Rep', 'Demo'] },
+  { name: "الخزينة والمصروفات", href: "/dashboard/treasury", icon: Wallet, roles: ['Admin', 'Cashier', 'Demo'] },
+  { name: "التقارير والماليات", href: "/dashboard/reports", icon: TrendingUp, roles: ['Admin', 'Demo'] },
+  { name: "إدارة التصنيفات", href: "/dashboard/settings/categories", icon: Layers, roles: ['Admin', 'Demo'] },
+  { name: "إدارة المستخدمين", href: "/dashboard/settings/users", icon: Users, roles: ['Admin'] },
+  { name: "إعدادات المنصة", href: "/dashboard/settings/company", icon: Settings, roles: ['Admin'] },
 ]
 
 export default function DashboardLayout({
@@ -54,27 +57,25 @@ export default function DashboardLayout({
 }) {
   const pathname = usePathname()
   const router = useRouter()
+  const { data: session } = useSession()
+  let userRole = (session?.user as any)?.role || 'Admin'
+  if (userRole === 'admin') userRole = 'Admin' // Legacy fallback
   const [settings, setSettings] = React.useState<any>(null)
 
   React.useEffect(() => {
+    // Route Guard for Demo Users
+    if (userRole === 'Demo' && (pathname.includes('/settings/company') || pathname.includes('/settings/users'))) {
+      router.push('/dashboard')
+      return;
+    }
+
     getCompanySettings().then(data => {
       setSettings(data)
-      
-      // LICENSE & TRIAL PROTECTION ENGINE
       if (data) {
-        const isLicensed = data.isLicensed || false
-        const installationDate = data.installationDate || data.createdAt
-        
-        const sevenDaysInMs = 7 * 24 * 60 * 60 * 1000
-        const isTrialExpired = !isLicensed && (Date.now() - new Date(installationDate).getTime() > sevenDaysInMs)
-
-        if (isTrialExpired) {
-          console.warn("🛡️ [NexFlow-License] Trial Expired. Redirecting to Activation Hub.")
-          router.push('/activate')
-        }
+        // License system temporarily disabled per user request
       }
     })
-  }, [router])
+  }, [router, pathname, userRole])
 
   return (
     <div className="flex h-screen w-full bg-gray-50 font-sans" dir="rtl">
@@ -95,8 +96,8 @@ export default function DashboardLayout({
                   />
                 ) : (
                   <Image 
-                      src="/assets/logo.png" 
-                      alt="NexFlow ERP Logo" 
+                      src="/assets/orcalflow_logo.png" 
+                      alt="ORCA FLOW ERP Logo" 
                       fill
                       sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                       className="object-contain" 
@@ -105,7 +106,7 @@ export default function DashboardLayout({
              </div>
              <div className="flex flex-col overflow-hidden">
                 <span className="text-xl font-black text-white brand-text whitespace-nowrap tracking-tighter truncate max-w-[150px]">
-                  {settings?.companyName || "NexFlow"} {!settings?.companyLogoUrl && <span className="text-[#FF9900]">ERP</span>}
+                  {settings?.companyName || "ORCA FLOW"} {!settings?.companyLogoUrl && <span className="text-[#FF9900]">ERP</span>}
                 </span>
                 <span className="text-[10px] text-gray-400 uppercase tracking-widest leading-none font-bold">Cloud Management</span>
              </div>
@@ -114,7 +115,7 @@ export default function DashboardLayout({
 
         {/* Navigation Links */}
         <nav className="flex-1 px-4 py-8 space-y-2 overflow-y-auto">
-          {navLinks.map((link) => {
+          {navLinks.filter(link => link.roles.includes(userRole)).map((link) => {
             const Icon = link.icon
             const isActive = pathname === link.href
 
@@ -140,12 +141,7 @@ export default function DashboardLayout({
 
         {/* Sidebar Footer */}
         <div className="p-6 border-t border-white/5 space-y-4">
-          {settings?.isLicensed && (
-            <div className="flex items-center gap-2 px-4 py-2 bg-green-500/10 border border-green-500/20 rounded-lg text-green-400 text-[10px] font-black uppercase tracking-widest">
-              <ShieldCheck size={14} />
-              <span>System Activated ✓</span>
-            </div>
-          )}
+
           <button 
              onClick={() => signOut({ callbackUrl: '/' })}
              className="flex w-full items-center gap-4 px-4 py-3 rounded-xl text-red-400 hover:bg-red-500/10 transition-colors font-bold group"
@@ -158,9 +154,6 @@ export default function DashboardLayout({
 
       {/* Main Content Area (Left) */}
       <div className={`flex flex-col flex-1 h-full relative transition-all duration-500 ${settings?.installationDate ? "pt-24" : ""}`}>
-        {/* Trial Countdown Banner (Fixed Force-Visibility) */}
-        <GlobalTrialBanner isLicensed={false} installationDate={settings?.installationDate || new Date()} />
-
         {/* Top Header */}
         <header className="h-20 bg-white border-b border-gray-100 flex items-center justify-between px-8 relative z-40 print:hidden shrink-0">
           <div className="flex items-center gap-4">
@@ -192,8 +185,8 @@ export default function DashboardLayout({
              {/* User Profile */}
              <div className="flex items-center gap-3 pr-6 border-r border-gray-200">
                 <div className="hidden md:flex flex-col items-start translate-y-0.5">
-                   <span className="text-sm font-black text-gray-800 uppercase">System Administrator</span>
-                   <span className="text-[10px] text-gray-400 font-bold uppercase tracking-tight">Root Access</span>
+                   <span className="text-sm font-black text-gray-800 uppercase">{session?.user?.name || "System User"}</span>
+                   <span className="text-[10px] text-gray-400 font-bold uppercase tracking-tight">{userRole.replace('_', ' ')}</span>
                  </div>
                 <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-[#001F3F] to-[#003366] flex items-center justify-center text-white shadow-md shadow-blue-900/20">
                    <User size={24} />

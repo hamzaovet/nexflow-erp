@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { addExpense } from '@/app/lib/actions/finance'
+import toast from 'react-hot-toast'
 
 interface ExpenseModalProps {
   isOpen: boolean
@@ -38,10 +39,11 @@ export default function ExpenseModal({ isOpen, onClose, onSuccess }: ExpenseModa
     startTransition(async () => {
       const result = await addExpense(formData)
       if (result.success) {
+        toast.success('تم تسجيل المصروف وخصمه من الخزينة ✅')
         onSuccess()
         onClose()
       } else {
-        alert(result.error)
+        toast.error(result.error || 'حدث خطأ غير متوقع')
       }
     })
   }

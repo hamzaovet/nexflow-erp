@@ -138,10 +138,12 @@ export async function deleteSalesInvoice(id: string) {
     }
 
     // 2. Reverse Customer Balance Effects
-    const netDebt = Number(invoice.totalAmount) - Number(invoice.amountPaid);
-    if (netDebt !== 0) {
+    // We must reverse the ENTIRE totalAmount so that any cash they paid (amountPaid)
+    // stays on their account as a credit (negative balance).
+    const totalAmountToReverse = Number(invoice.totalAmount);
+    if (totalAmountToReverse !== 0) {
       await Customer.findByIdAndUpdate(invoice.customer, {
-        $inc: { currentBalance: Number(-netDebt) }
+        $inc: { currentBalance: Number(-totalAmountToReverse) }
       });
     }
 

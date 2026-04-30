@@ -6,8 +6,8 @@ const PurchaseInvoiceSchema = new Schema({
   date: { type: Date, default: Date.now },
   items: [
     {
-      itemId: { type: Schema.Types.ObjectId, required: true, refPath: 'items.onModel' }, // Standardize to itemId
-      onModel: { type: String, required: true, enum: ['RawMaterial', 'Product'] }, // The collection reference
+      itemId: { type: Schema.Types.ObjectId, required: true, refPath: 'items.onModel' }, 
+      onModel: { type: String, required: true, enum: ['Product'], default: 'Product' }, 
       qty: { type: Number, required: true },
       price: { type: Number, required: true },
       lineTotal: { type: Number, required: true },
@@ -21,7 +21,12 @@ const PurchaseInvoiceSchema = new Schema({
     default: 'Cash' 
   },
   invoiceType: { type: String, enum: ['invoice', 'return'], default: 'invoice' },
+  status: { type: String, enum: ['draft', 'completed'], default: 'completed' }, // Draft used for Special Orders Procurement
   dueDate: { type: Date },
 }, { timestamps: true });
 
-export default models.PurchaseInvoice || model('PurchaseInvoice', PurchaseInvoiceSchema);
+if (models.PurchaseInvoice) {
+  delete models.PurchaseInvoice;
+}
+
+export default model('PurchaseInvoice', PurchaseInvoiceSchema);

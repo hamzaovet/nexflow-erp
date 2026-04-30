@@ -14,11 +14,13 @@ import {
 } from 'lucide-react'
 import { getDashboardStats } from '@/app/lib/actions/reports'
 import { getSalesInvoices } from '@/app/lib/actions/sales'
+import { useSession } from 'next-auth/react'
 
 export default function DashboardPage() {
   const [statsData, setStatsData] = useState<any>(null)
   const [recentOrders, setRecentOrders] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const { data: session } = useSession()
 
   useEffect(() => {
     async function fetchData() {
@@ -55,8 +57,12 @@ export default function DashboardPage() {
     <div className="space-y-8" dir="rtl">
       {/* Welcome Section */}
       <div className="flex flex-col gap-1">
-        <h1 className="text-3xl font-black text-gray-800 brand-text">أهلاً بك، مدير النظام 👋</h1>
-        <p className="text-gray-500 font-bold italic">هذا هو تقرير الأداء المباشر لنظام NexFlow ERP اللحظي.</p>
+        <h1 className="text-3xl font-black text-gray-800 brand-text">
+          أهلاً بك، {session?.user?.name || 'مدير النظام'} 👋
+        </h1>
+        <p className="text-gray-500 font-bold italic">
+          هذا هو تقرير الأداء المباشر لنظام ORCA FLOW ERP بصلاحيات {(session?.user as any)?.role?.replace('_', ' ') || 'Admin'}.
+        </p>
       </div>
 
       {/* Stats Grid */}

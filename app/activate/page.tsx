@@ -51,15 +51,15 @@ export default function ActivatePage() {
         <div className="flex flex-col items-center gap-6 mb-10">
           <div className="relative h-20 w-20 bg-white rounded-2xl p-2 shadow-xl shadow-black/20 group hover:rotate-3 transition-transform">
             <Image 
-              src="/assets/logo.png" 
-              alt="NexFlow Logo" 
+              src="/assets/orcalflow_logo.png" 
+              alt="ORCA FLOW Logo" 
               fill
               className="object-contain p-2" 
             />
           </div>
           <div className="text-center group">
              <h1 className="text-4xl font-black text-white tracking-tighter mb-1">
-               NexFlow <span className="text-[#FF9900]">ERP</span>
+               ORCA FLOW <span className="text-[#FF9900]">ERP</span>
              </h1>
              <p className="text-gray-400 text-xs uppercase tracking-[0.2em] font-bold">System Activation Hub</p>
           </div>
@@ -143,7 +143,7 @@ export default function ActivatePage() {
       </div>
 
       <footer className="mt-12 text-gray-500 text-[10px] uppercase tracking-widest font-bold">
-        NexFlow SaaS Infrastructure &copy; {new Date().getFullYear()} - Secure Protocol V2.1
+        ORCA FLOW SaaS Infrastructure &copy; {new Date().getFullYear()} - Secure Protocol V2.1
       </footer>
 
       <style jsx global>{`

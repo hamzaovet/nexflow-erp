@@ -140,7 +140,7 @@ export default function PurchaseReturnModal({ isOpen, onClose, onSuccess }: Purc
                   >
                     <option value="">اختر المورد...</option>
                     {suppliers.map(s => (
-                      <option key={s._id} value={s._id}>{s.name} ({s.category === 'Raw' ? 'خامات' : 'بضائع'})</option>
+                      <option key={s._id} value={s._id}>{s.name} ({s.category?.name?.includes('خامات') ? 'خامات' : 'بضائع'})</option>
                     ))}
                   </select>
                 </div>
@@ -196,7 +196,7 @@ export default function PurchaseReturnModal({ isOpen, onClose, onSuccess }: Purc
                         >
                           <option value="">اختر الخامة...</option>
                           {materials.map(m => (
-                            <option key={m._id} value={m._id}>{m.name} ({m.code})</option>
+                            <option key={m._id} value={m._id}>{m.name} ({m.sku})</option>
                           ))}
                         </select>
                       </div>

@@ -25,14 +25,14 @@ export default function GlobalPopupAd() {
     if (isDashboard) return;
 
     async function initAds() {
-      console.log("🔍 [NexFlow-Ads] Initializing Ad Engine...");
+      console.log("🔍 [ORCA FLOW-Ads] Initializing Ad Engine...");
       try {
         const settings = await getCompanySettings();
         const adsArray = settings?.popupAds || [];
         
         if (Array.isArray(adsArray)) {
           const filtered = adsArray.filter((ad: any) => ad.isActive);
-          console.log(`📊 [NexFlow-Ads] Active Ads Found: ${filtered.length}`);
+          console.log(`📊 [ORCA FLOW-Ads] Active Ads Found: ${filtered.length}`);
           
           if (filtered.length > 0) {
             setActiveAds(filtered);
@@ -40,18 +40,18 @@ export default function GlobalPopupAd() {
             
             // 🕒 Initial Delay: Wait 2 seconds before popping up the first ad
             showTimerRef.current = setTimeout(() => {
-              console.log("🚀 [NexFlow-Ads] Launching first ad...");
+              console.log("🚀 [ORCA FLOW-Ads] Launching first ad...");
               startRotationCycle(0, filtered);
             }, 2000);
           } else {
-            console.log("ℹ️ [NexFlow-Ads] No active campaigns to display.");
+            console.log("ℹ️ [ORCA FLOW-Ads] No active campaigns to display.");
             setLoading(false);
           }
         } else {
           setLoading(false);
         }
       } catch (err) {
-        console.error("❌ [NexFlow-Ads] Initialization Error:", err);
+        console.error("❌ [ORCA FLOW-Ads] Initialization Error:", err);
         setLoading(false);
       }
     }
@@ -74,12 +74,12 @@ export default function GlobalPopupAd() {
     // 🕒 RULE: Show for 5 seconds
     showTimerRef.current = setTimeout(() => {
       setIsVisible(false);
-      console.log(`⏲️ [NexFlow-Ads] Ad ${index + 1} finished. Entering 60s cooldown...`);
+      console.log(`⏲️ [ORCA FLOW-Ads] Ad ${index + 1} finished. Entering 60s cooldown...`);
       
       // 🕒 RULE: Wait for 60 seconds before showing the NEXT ad
       waitTimerRef.current = setTimeout(() => {
         const nextIndex = (index + 1) % ads.length;
-        console.log(`🔄 [NexFlow-Ads] Cooldown finished. Rotating to Ad ${nextIndex + 1}.`);
+        console.log(`🔄 [ORCA FLOW-Ads] Cooldown finished. Rotating to Ad ${nextIndex + 1}.`);
         startRotationCycle(nextIndex, ads);
       }, 60000);
 
@@ -87,7 +87,7 @@ export default function GlobalPopupAd() {
   }
 
   const handleClose = () => {
-    console.log("🎯 [NexFlow-Ads] User dismissed ad prematurely.");
+    console.log("🎯 [ORCA FLOW-Ads] User dismissed ad prematurely.");
     setIsVisible(false);
   }
 
@@ -165,7 +165,7 @@ export default function GlobalPopupAd() {
             {/* Nexara Signature */}
             <div className="bg-black/20 py-2 text-center border-t border-white/5">
                <p className="text-[7px] font-black text-gray-500 uppercase tracking-tighter">
-                  Powered by NexFlow Intelligent Marketing Engine
+                  Powered by ORCA FLOW Intelligent Marketing Engine
                </p>
             </div>
           </motion.div>

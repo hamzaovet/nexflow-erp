@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { receiveCustomerPayment } from '@/app/lib/actions/payments'
+import toast from 'react-hot-toast'
 
 interface CustomerPaymentModalProps {
   isOpen: boolean
@@ -39,10 +40,11 @@ export default function CustomerPaymentModal({ isOpen, onClose, onSuccess, custo
     startTransition(async () => {
       const result = await receiveCustomerPayment(formData)
       if (result.success) {
+        toast.success('تم تحصيل الدفعة وإصدار سند القبض ✅')
         onSuccess()
         onClose()
       } else {
-        alert(result.error)
+        toast.error(result.error || 'حدث خطأ أثناء التسجيل')
       }
     })
   }

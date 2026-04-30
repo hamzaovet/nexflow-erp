@@ -12,8 +12,9 @@ import {
   Scale
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { addRawMaterial } from '@/app/lib/actions/materials'
 import { getCategories } from '@/app/lib/actions/categories'
+import { addRawMaterial } from '@/app/lib/actions/materials'
+import toast from 'react-hot-toast'
 
 interface MaterialModalProps {
   isOpen: boolean
@@ -44,10 +45,11 @@ export default function MaterialModal({ isOpen, onClose, onSuccess }: MaterialMo
     startTransition(async () => {
       const result = await addRawMaterial(formData)
       if (result.success) {
+        toast.success('تمت إضافة الخامة بنجاح!')
         onSuccess()
         onClose()
       } else {
-        alert(result.error)
+        toast.error(result.error || 'حدث خطأ أثناء إضافة الخامة')
       }
     })
   }
@@ -138,15 +140,63 @@ export default function MaterialModal({ isOpen, onClose, onSuccess }: MaterialMo
             <div className="space-y-2">
               <label className="text-[10px] font-black text-gray-400 pr-2 uppercase tracking-widest">وحدة القياس</label>
               <div className="relative">
-                <Scale className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-300" size={18} />
-                <input 
+                <Scale className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-300 pointer-events-none z-10" size={18} />
+                <select
                   name="unit"
                   required
-                  placeholder="مثال: كيلو، لتر، متر، قطعة"
-                  className="w-full bg-gray-50 border border-gray-100 rounded-2xl py-4 pl-12 pr-6 outline-none focus:ring-2 focus:ring-[#001F3F]/20 focus:border-[#001F3F] transition-all font-black text-gray-800"
-                />
+                  className="w-full bg-gray-50 border border-gray-100 rounded-2xl py-4 pl-12 pr-6 outline-none focus:ring-2 focus:ring-[#001F3F]/20 focus:border-[#001F3F] transition-all font-black text-gray-800 appearance-none text-right"
+                >
+                  <option value="" disabled>اختر وحدة القياس...</option>
+
+                  {/* ── WOOD ── */}
+                  <optgroup label="🪵 أخشاب طبيعية (تكعيب)">
+                    <option value="م³">متر مكعب — م³ (أخشاب جملة: زان، سويد، موسكي)</option>
+                    <option value="م²">متر مربع — م² (قشرة خشبية / ألواح ثابتة السُّمك)</option>
+                    <option value="لوح">لوح / قطعة (كونتر مضغوط، أبلاكاج 122×244)</option>
+                  </optgroup>
+
+                  {/* ── FABRIC ── */}
+                  <optgroup label="🧵 أقمشة وتنجيد">
+                    <option value="متر طولي">متر طولي — خط (قص من التوب/اللفة)</option>
+                    <option value="توب">توب / لفة (Bolt) — شراء من المصنع</option>
+                    <option value="م²">متر مربع — م² (وزن وكثافة القماش GSM)</option>
+                  </optgroup>
+
+                  {/* ── WEIGHT ── */}
+                  <optgroup label="⚖️ بالوزن (مسامير، دهانات، مواد لزقة)">
+                    <option value="كيلو">كيلو جرام — kg</option>
+                    <option value="جرام">جرام — g</option>
+                    <option value="طن">طن — ton</option>
+                    <option value="لتر">لتر — L (دهانات، لاكيه، غراء)</option>
+                  </optgroup>
+
+                  {/* ── COUNT ── */}
+                  <optgroup label="📦 بالعدد (إكسسوارات، زجاج، مرايا)">
+                    <option value="قطعة">قطعة — Piece</option>
+                    <option value="طقم">طقم — Set</option>
+                    <option value="حزمة">حزمة — Bundle</option>
+                    <option value="كرتونة">كرتونة — Carton</option>
+                    <option value="علبة">علبة — Box</option>
+                    <option value="لفة">لفة — Roll (شريط لاصق، خيط)</option>
+                  </optgroup>
+                </select>
+              </div>
+              <div className="grid grid-cols-3 gap-2 mt-2">
+                <div className="bg-amber-50 border border-amber-100 rounded-xl px-3 py-2 text-center">
+                  <p className="text-[9px] font-black text-amber-600">🪵 خشب طبيعي</p>
+                  <p className="text-[8px] text-amber-500 font-bold">متر مكعب م³</p>
+                </div>
+                <div className="bg-blue-50 border border-blue-100 rounded-xl px-3 py-2 text-center">
+                  <p className="text-[9px] font-black text-blue-600">🧵 قماش</p>
+                  <p className="text-[8px] text-blue-500 font-bold">متر طولي / توب</p>
+                </div>
+                <div className="bg-gray-50 border border-gray-100 rounded-xl px-3 py-2 text-center">
+                  <p className="text-[9px] font-black text-gray-600">🔩 مسامير</p>
+                  <p className="text-[8px] text-gray-500 font-bold">كيلو جرام</p>
+                </div>
               </div>
             </div>
+
             <div className="space-y-2">
               <label className="text-[10px] font-black text-gray-400 pr-2 uppercase tracking-widest">حد الطلب (تنبيه النواقص)</label>
               <input 
@@ -159,6 +209,32 @@ export default function MaterialModal({ isOpen, onClose, onSuccess }: MaterialMo
             </div>
           </div>
 
+          {/* Row 4: Opening Balances */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-emerald-50/50 p-4 rounded-2xl border border-emerald-100/50">
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-emerald-700 pr-2 uppercase tracking-widest">رصيد أول المدة (الكمية الافتتاحية)</label>
+              <input 
+                name="openingStockQty"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0"
+                className="w-full bg-white border border-emerald-200 rounded-2xl py-4 px-6 outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all font-black text-gray-800 text-center"
+              />
+              <p className="text-[9px] font-bold text-emerald-600 mt-1">يُستخدم فقط لتسجيل الرصيد عند جرد البداية</p>
+            </div>
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-emerald-700 pr-2 uppercase tracking-widest">تكلفة الرصيد الافتتاحي (للوحدة)</label>
+              <input 
+                name="openingCost"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0.00"
+                className="w-full bg-white border border-emerald-200 rounded-2xl py-4 px-6 outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all font-black text-gray-800 text-center"
+              />
+            </div>
+          </div>
           <div className="pt-4">
             <button 
               type="submit"

@@ -121,16 +121,18 @@ export default function SupplierModal({ isOpen, onClose, onSuccess, supplier }: 
             </div>
           </div>
 
-          <div className="space-y-2">
-            <label className="text-[10px] font-black text-gray-400 pr-2 uppercase">الرصيد الحالي (ج.م)</label>
-            <input 
-              name="currentBalance"
-              type="number"
-              defaultValue={supplier?.currentBalance || 0}
-              className="w-full bg-gray-50 border border-gray-100 rounded-2xl py-4 px-6 outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition-all font-black text-center"
-            />
-            <p className="text-[8px] text-gray-400 font-bold mt-1 text-center">الموجب: رصيد دائن للمورد (فلوس له) | السالب: مدين لنا (فلوس عليه)</p>
-          </div>
+          {!supplier && (
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-gray-400 pr-2 uppercase">الرصيد الافتتاحي (ج.م)</label>
+              <input 
+                name="initialBalance"
+                type="number"
+                defaultValue={0}
+                className="w-full bg-gray-50 border border-gray-100 rounded-2xl py-4 px-6 outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] transition-all font-black text-center"
+              />
+              <p className="text-[8px] text-gray-400 font-bold mt-1 text-center">الموجب: رصيد دائن للمورد (فلوس له) | السالب: مدين لنا (فلوس عليه)</p>
+            </div>
+          )}
 
           <div className="pt-6 border-t border-gray-100 shrink-0">
             <button 

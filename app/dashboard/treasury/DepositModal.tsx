@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { addManualTransaction } from '@/app/lib/actions/finance'
+import toast from 'react-hot-toast'
 
 interface DepositModalProps {
   isOpen: boolean
@@ -30,10 +31,11 @@ export default function DepositModal({ isOpen, onClose, onSuccess }: DepositModa
     startTransition(async () => {
       const result = await addManualTransaction(formData)
       if (result.success) {
+        toast.success('تم تسجيل العملية في الخزينة بنجاح ✅')
         onSuccess()
         onClose()
       } else {
-        alert(result.error)
+        toast.error(result.error || 'حدث خطأ غير متوقع')
       }
     })
   }

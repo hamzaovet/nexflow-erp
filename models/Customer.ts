@@ -14,7 +14,13 @@ const CustomerSchema = new Schema({
     enum: ['external', 'internal_branch'], 
     default: 'external' 
   },
+  openingBalance: { type: Number, default: 0 },
   currentBalance: { type: Number, default: 0 },
 }, { timestamps: true });
+
+// Force schema update in development
+if (process.env.NODE_ENV === 'development') {
+  delete models.Customer;
+}
 
 export default models.Customer || model('Customer', CustomerSchema);
